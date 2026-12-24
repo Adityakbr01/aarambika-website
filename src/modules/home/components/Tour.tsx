@@ -1,7 +1,9 @@
-import { FacadeExperience } from './FacadeExperience'
-import { useState } from 'react'
-import { ArrowDown, ArrowDownRight, ArrowUpRight, Check, Minus, Plus, Sun, Moon } from 'lucide-react'
-import { DAY, ENTRANCES, FACADE, FACILITIES, FAQS, FOUNTAIN, GATE, HALL, NIGHT, OVERVIEW, ROOF, SITE_META } from '../../../constant/site'
+import { Facade } from './CinematicHome'
+import { animate } from 'animejs'
+import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowDownRight, ArrowUpRight, Check, Minus, Plus, Sun, Moon } from 'lucide-react'
+import { DAY, ENTRANCES, FACADE, FACILITIES, FAQS, FOUNTAIN, GATE, NIGHT, OVERVIEW, SITE_META } from '../../../constant/site'
 import { Picture, PhotoLabel } from './Views'
 import type { OpenForm } from './RequestForm'
 
@@ -12,33 +14,39 @@ export function Actions({ open, areaId }: {open: OpenForm; areaId?: string}) {
   </div>
 }
 
-export function Hero({open}: {open:OpenForm}) {
-  const [selected, setSelected] = useState(0)
-  const slides = [
-    {src:FACADE, label:'The facade'},
-    {src:HALL, label:'Grand Hall'},
-    {src:ROOF, label:'Rooftop Garden'},
-  ]
+export function Hero() {
+  const wings = useRef<SVGGElement>(null)
+  const { reducedMotion } = useMotionPrefs()
+  useEffect(() => {
+    if (reducedMotion || !wings.current) return
+    const flutter = animate(wings.current, {
+      scaleX: [1, 0.38, 1, 0.55, 1], duration: 850, loopDelay: 1600, loop: true, ease: 'inOutSine',
+    })
+    return () => { flutter.revert() }
+  }, [reducedMotion])
+
   return <section className="hero dark" id="top">
     <div className="hero-stage">
-      <FacadeExperience/>
-      {selected !== 0 && <div key={selected} className="frame alternate"><Picture eager src={slides[selected].src} alt={slides[selected].label}/></div>}
+      <div className="hero-scene">{!reducedMotion && <Facade/>}</div>
       <div className="hero-shade"/>
-      <div className="hero-content wrap">
-        <p className="place"><span/>Bengaluru, Karnataka</p>
-        <h1 id="hero-heading" tabIndex={-1}>Where Nature<br/><em>Celebrates With You</em></h1>
-        <p className="intro">A Bali-inspired convention hall and rooftop garden in Bengaluru.</p>
-        <Actions open={open}/>
+      <div className="hero-content">
+        <div className="place"><span/>Bengaluru, Karnataka</div>
+        <h1>Where nature<br/><em>celebrates with you.</em></h1>
+        <p className="intro">Convention hall &amp; rooftop garden</p>
       </div>
-      <div className="hero-floor wrap">
-        <a href="#entrances" className="scroll-cue"><span className="circle"><ArrowDown/></span>Scroll to explore</a>
-        <div className="previews" role="group" aria-label="Preview the venue">
-          <div aria-live="polite">{slides[selected].label}<PhotoLabel src={slides[selected].src}/></div>
-          {slides.map(({src,label},i) => <button key={src} onClick={() => setSelected(i)} aria-label={'Preview ' + label} aria-pressed={i === selected}>
-            <Picture src={src} alt=""/>
-          </button>)}
-        </div>
-      </div>
+      <a className="tour-link" href="#entrances">
+        <svg viewBox="-32 -24 64 48" width="58" aria-hidden="true">
+          <g ref={wings}>
+          {[1,-1].map(side => <g key={side} transform={`scale(${side} 1)`}>
+            <path fill="currentColor" d="M1 3Q6-14 29-21Q30-4 16 2Q24 7 13 19Q4 18 1 3"/>
+            <path fill="none" stroke="#704a20" d="M1 3Q15-9 28-19M1 3L16 2M1 3L13 18"/>
+            <path fill="none" stroke="currentColor" d="M0 10V-4Q2-11 6-12"/>
+          </g>)}
+          </g>
+        </svg>
+        Explore the venue <ArrowDownRight size={18}/>
+      </a>
+      <small className="scene-credit">Concept visual</small>
     </div>
   </section>
 }

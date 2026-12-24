@@ -1,7 +1,7 @@
 import { useCallback, useRef, type RefObject } from 'react'
 import { gsap, ScrollTrigger, useGSAP } from '../../../lib/gsap'
 import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
-import { FACADE, HALL, ROOF } from '../../../constant/site'
+import { HALL, ROOF } from '../../../constant/site'
 import { clamp, smoothstep } from '../../../lib/utils'
 import { getLenis } from '../../../hooks/useSmoothScroll'
 import type { createCamera } from './camera'
@@ -32,7 +32,6 @@ export function useJourney(root: RefObject<HTMLDivElement | null>, onRoom: (roof
     const page = root.current!
     const find = (selector: string) => page.querySelector<HTMLElement>(selector)
     const hero = find('.hero')
-    const front = find('.hero-view')
     const rooms = find('.rooms')
     const room = find('.room-visual')
     const events = find('.occasions')
@@ -61,12 +60,6 @@ export function useJourney(root: RefObject<HTMLDivElement | null>, onRoom: (roof
       page.classList.toggle('at-end', (find('.invitation .actions')?.getBoundingClientRect().top ?? Infinity) < vh - 56)
       if (reducedMotion || document.querySelector('dialog[open]')) return
       const enhanced = page.classList.contains('has-camera')
-      if (hero && front && top <= vh && -top < hero.offsetHeight) {
-        const step = smoothstep(0.08, 1, -top / Math.max(1,hero.offsetHeight - vh + vh * 0.45))
-        hero.style.setProperty('--lift', -step * 80 + 'px')
-        if (enhanced) camera.current?.show(front, FACADE, step)
-        else front.style.transform = 'scale(' + (1 + step * 0.09) + ')'
-      }
       if (rooms && room) {
         const box = rooms.getBoundingClientRect()
         if (box.top < vh && box.bottom > 0) {
@@ -108,12 +101,26 @@ export function useJourney(root: RefObject<HTMLDivElement | null>, onRoom: (roof
     window.addEventListener('scroll',sync,{passive:true})
     document.fonts.ready.then(() => { if (!disposed) resize() })
     if (!reducedMotion) {
+      if (hero) {
+        gsap.from('.hero-scene', { scale: 1.1, duration: 1.8, ease: 'power3.out' })
+        gsap.from('.hero-content > *, .tour-link', {
+          y: 36, opacity: 0, stagger: 0.12, duration: 1.1, ease: 'power3.out',
+        })
+        gsap.timeline({ scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom bottom', scrub: true } })
+          .to('.hero-content', { yPercent: 30, opacity: 0, duration: 0.6 }, 0)
+          .to('.tour-link svg:first-child', { x: isMobile ? '14vw' : '-21vw', y: '-36vh', rotation: 32, duration: 0.95 }, 0)
+          .to('.hero-shade', { opacity: 0.25, duration: 0.65 }, 0)
+          .fromTo('.hero-stage', { clipPath: 'inset(0% 0% 0% round 0% 0% 0% 0%)' }, { immediateRender: false, clipPath: 'inset(0% 5% 4% round 45% 45% 0% 0%)', duration: 0.45 }, 0.55)
+        for (const title of page.querySelectorAll('main h2')) {
+          gsap.from(title, { y: 32, opacity: 0, duration: 0.85, ease: 'power3.out',
+            scrollTrigger: { trigger: title, start: 'top 97%', once: true } })
+        }
+      }
       if (hero && wide && 'WebGL2RenderingContext' in window) {
         import('./camera').then(({createCamera}) => {
           if (disposed) return
           camera.current = createCamera()
           page.classList.add('has-camera')
-          front?.style.removeProperty('transform')
           room?.style.removeProperty('transform')
           sync()
         }).catch(() => { /* Keep the initial still and ordinary controls. */ })
@@ -140,9 +147,7 @@ export function useJourney(root: RefObject<HTMLDivElement | null>, onRoom: (roof
       camera.current?.dispose()
       camera.current = null
       page.classList.remove('has-camera')
-      front?.style.removeProperty('transform')
       room?.style.removeProperty('transform')
-      hero?.style.removeProperty('--lift')
       dining?.style.removeProperty('--day')
     }
   }, {scope:root,dependencies:[reducedMotion,isMobile],revertOnUpdate:true})

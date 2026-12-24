@@ -1,63 +1,751 @@
 import { useEffect, useRef, useState } from 'react'
+import { damp2 } from 'maath/easing'
+import { shaderMaterial } from '@react-three/drei/core/shaderMaterial'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import GUI from 'lil-gui'
+import {
+  clearFacadeConfig,
+  DEFAULT_FACADE_CONFIG,
+  loadFacadeConfig,
+  saveFacadeConfig,
+  type FacadeConfig,
+  type ToneMappingName,
+} from './facadeConfig'
+
+const TONE_MAP: Record<ToneMappingName, THREE.ToneMapping> = {
+  ACESFilmic: THREE.ACESFilmicToneMapping,
+  Neutral: THREE.NeutralToneMapping,
+  Reinhard: THREE.ReinhardToneMapping,
+  Linear: THREE.LinearToneMapping,
+}
+
+type WindKind = 'grass' | 'fern' | 'tree' | 'shrub'
+
+const WIND_KIND_BY_MATERIAL: Record<string, WindKind> = {
+  'Lawn grass': 'grass',
+  Fern: 'fern',
+  'Tree small leaves': 'tree',
+  'Island leaves': 'tree',
+  'Big tree leaves': 'tree',
+  'Tropical leaves': 'shrub',
+}
+
+const FireflyMaterial = shaderMaterial(
+  { time: 0, pointer: new THREE.Vector2() },
+  /* glsl */ `
+    uniform float time;
+    uniform vec2 pointer;
+    varying float intensity;
+    void main() {
+      vec3 p = position;
+      p.xy += vec2(sin(time * .48 + p.z), cos(time * .73 + p.x)) * .48;
+      vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      vec2 delta = clip.xy / clip.w - pointer;
+      float nearCursor = exp(-dot(delta, delta) * 14.);
+      clip.xy += delta * nearCursor * clip.w * .62;
+      intensity = .48 + .38 * sin(time * 1.5 + p.z * 8.) + nearCursor;
+      gl_Position = clip;
+      gl_PointSize = clamp(310. / clip.w, 5., 24.);
+    }
+  `,
+  /* glsl */ `
+    varying float intensity;
+    void main() {
+      float d = length(gl_PointCoord - .5);
+      float glow = exp(-d*d*22.) * .32 + 1. - smoothstep(.025,.115,d);
+      gl_FragColor = vec4(1., .76, .35, glow * intensity);
+    }
+  `,
+)
+
+const SKY_VERTEX = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = normalize(position);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`
+
+const SKY_FRAGMENT = /* glsl */ `
+uniform sampler2D uCloud;
+uniform vec3 uZenith;
+uniform vec3 uHorizon;
+uniform vec3 uGround;
+uniform vec3 uGlow;
+uniform vec3 uCloudLit;
+uniform vec3 uCloudShade;
+uniform vec3 uSunDir;
+uniform float uTime;
+varying vec3 vDir;
+
+float skyHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float skyNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), f.x),
+    mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+float skyFbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 5; i++) {
+    v += a * skyNoise(p);
+    p = p * 2.03 + vec2(17.3, 9.1);
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 sunDir = normalize(uSunDir);
+  float t = pow(smoothstep(0.0, 0.31, max(d.y, 0.0)), 0.6);
+  vec3 col = mix(uHorizon, uZenith, t);
+  float sd = max(dot(d, sunDir), 0.0);
+
+  // Soft drifting clouds, lit warm toward the low sun.
+  vec2 cuv = d.xz / (max(d.y, 0.0) * 1.4 + 0.22) * 0.55;
+  cuv += vec2(uTime * 0.006, uTime * 0.0025);
+  float n = skyFbm(cuv * 1.6 + vec2(3.1, 1.7));
+  float n2 = skyFbm(cuv * 3.6 + vec2(-2.0, 5.4));
+  float cloud = smoothstep(0.46, 0.76, n * 0.74 + n2 * 0.34);
+  cloud *= smoothstep(0.03, 0.2, d.y);
+  float sunSide = clamp(pow(sd, 2.2) * 1.15 + 0.2, 0.0, 1.0);
+  vec3 cloudCol = mix(uCloudShade, uCloudLit, sunSide);
+  col = mix(col, cloudCol, cloud * 0.31);
+
+  // Warm horizon band and sun halo.
+  col += uGlow * (exp(-abs(d.y) * 8.) * .16 + pow(sd, 85.) * .28);
+  // Two banks at different elevations and wind speeds around the dome.
+  vec2 uv = vec2(atan(d.x, -d.z) / 3.141593, d.y);
+  vec4 farBank = texture2D(uCloud, vec2(uv.x*4. + .66 + uTime*.0018, uv.y*4.4 + .06));
+  vec4 nearBank = texture2D(uCloud, vec2(.22 - uv.x*2.8 - uTime*.003, uv.y*2.1 + .015));
+  float cover = (1. - (1. - farBank.a)*(1. - nearBank.a)) * smoothstep(.0,.075,d.y);
+  vec3 light = mix(uCloudShade, uCloudLit, .24 + .65 * pow(sd, 5.));
+  col = mix(col, light * (.46 + .68 * max(farBank.r, nearBank.r)), cover);
+  col += uGlow * (pow(sd, 470.) * 1.2 + pow(sd, 9600.) * 12.) * (1. - cover*.92);
+  col = mix(uGround, col, smoothstep(-.12, .01, d.y));
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}
+`
+
 export function FacadeExperience() {
-  const host = useRef<HTMLDivElement>(null), section = useRef<HTMLElement>(null)
+  const host = useRef<HTMLDivElement>(null)
+  const section = useRef<HTMLElement>(null)
+  const guiRef = useRef<GUI | null>(null)
   const [failed, setFailed] = useState(false)
+  const [panelOpen, setPanelOpen] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('studio'),
+  )
+  const [orbitActive, setOrbitActive] = useState(() => loadFacadeConfig().mode === 'orbit')
+  const [toast, setToast] = useState<string | null>(null)
+
+  const notify = (msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2200)
+  }
+
+  // Toggle panel visibility cleanly whenever panelOpen changes
   useEffect(() => {
-    const el = host.current, root = section.current
+    const gui = guiRef.current
+    if (!gui) return
+    if (panelOpen) gui.show()
+    else gui.hide()
+  }, [panelOpen])
+
+  useEffect(() => {
+    const el = host.current
+    const root = section.current
     if (!el || !root) return
-    let disposed = false, raf = 0
+
+    let disposed = false
+    let raf = 0
     let renderer: THREE.WebGLRenderer
-    try { renderer = new THREE.WebGLRenderer({ antialias: true }) } catch { setFailed(true); return }
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true })
+    } catch {
+      queueMicrotask(() => {
+        if (!disposed) setFailed(true)
+      })
+      return
+    }
+
+    const cfg: FacadeConfig = loadFacadeConfig()
+    let autoSave = true
+
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     renderer.outputColorSpace = THREE.SRGBColorSpace
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    el.appendChild(renderer.domElement)
-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, .1, 150)
-    const sky = new THREE.Color(), dawn = new THREE.Color(0xc9dbe3), dusk = new THREE.Color(0xd9b49a)
-    scene.background = sky
-    scene.add(new THREE.HemisphereLight(0xe3f2ff, 0x685442, 1.8))
-    const sun = new THREE.DirectionalLight(0xffd4a3, 3)
-    sun.position.set(-10, 20, 15); scene.add(sun)
-    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 28, bottom: -28, near: 1, far: 80 }); sun.shadow.bias = -0.0002; sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = 0.08
+    renderer.toneMapping = TONE_MAP[cfg.toneMapping] ?? THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = cfg.exposure
+    renderer.shadowMap.enabled = cfg.shadows
+    renderer.shadowMap.type = THREE.PCFShadowMap
     renderer.domElement.style.opacity = '0'
-    let model: THREE.Object3D | undefined
-    new GLTFLoader().load('/models/aarambika-concept.glb', gltf => {
-      gltf.scene.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true } })
-      if (!disposed) { model = gltf.scene; scene.add(model); renderer.domElement.style.opacity = '1' }
-    }, undefined, () => { if (!disposed) setFailed(true) })
-    const resize = () => {
-      const w = el.clientWidth, h = el.clientHeight || 1
-      renderer.setSize(w, h); camera.aspect = w / h
-      camera.fov = w < h ? 65 : 42; camera.updateProjectionMatrix()
+    renderer.domElement.style.transition = 'opacity 0.6s ease'
+    el.appendChild(renderer.domElement)
+
+    const scene = new THREE.Scene()
+    const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.1, 220)
+    const sky = new THREE.Color(cfg.dawnColor)
+    const dawn = new THREE.Color(cfg.dawnColor)
+    const dusk = new THREE.Color(cfg.duskColor)
+    scene.background = sky
+
+    const fog = new THREE.Fog(cfg.fogColor, cfg.fogNear, cfg.fogFar)
+    scene.fog = cfg.fogEnabled ? fog : null
+
+    // Shared wind + cloud drift clock
+    const windTime = { value: 0 }
+
+    // Golden-hour sky dome: zenith blue fading to a warm horizon band, drifting clouds and a low sun disc.
+    const clouds = new THREE.TextureLoader().load('/images/cloud2-soft.avif')
+    clouds.wrapS = THREE.MirroredRepeatWrapping
+    const skyUniforms = {
+      uCloud: { value: clouds },
+      uZenith: { value: new THREE.Color(cfg.skyZenithColor) },
+      uHorizon: { value: new THREE.Color(cfg.skyHorizonColor) },
+      uGround: { value: new THREE.Color(cfg.skyGroundColor) },
+      uGlow: { value: new THREE.Color(cfg.skyGlowColor) },
+      uCloudLit: { value: new THREE.Color(cfg.cloudLitColor) },
+      uCloudShade: { value: new THREE.Color(cfg.cloudShadowColor) },
+      uSunDir: { value: new THREE.Vector3(cfg.sunStartX, cfg.sunStartY, cfg.sunZ).normalize() },
+      uTime: windTime,
     }
-    const observer = new ResizeObserver(resize); observer.observe(el); resize()
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const draw = () => {
-      raf = requestAnimationFrame(draw)
-      const r = (root.closest('.hero') ?? root).getBoundingClientRect()
-      if (r.bottom < 0 || r.top > innerHeight) return
-      const p = reduced ? .35 : THREE.MathUtils.clamp(-r.top / Math.max(1, r.height - innerHeight), 0, 1)
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(170, 32, 16),
+      new THREE.ShaderMaterial({
+        vertexShader: SKY_VERTEX,
+        fragmentShader: SKY_FRAGMENT,
+        uniforms: skyUniforms,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+      }),
+    )
+    skyDome.frustumCulled = false
+    scene.add(skyDome)
+
+    const motes = new THREE.BufferGeometry()
+    const positions = new Float32Array(96 * 3)
+    for (let i = 0; i < positions.length; i += 3) {
+      positions[i] = THREE.MathUtils.randFloatSpread(36)
+      positions[i + 1] = Math.random() * 11
+      positions[i + 2] = 12 + Math.random() * 18
+    }
+    motes.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    const glow = new FireflyMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+    scene.add(new THREE.Points(motes, glow))
+    const pointer = new THREE.Vector2()
+    const track = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return
+      const rect = el.getBoundingClientRect()
+      pointer.set(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height)
+    }
+    const reset = () => pointer.set(0, 0)
+    const stage = root.parentElement!
+    stage.addEventListener('pointermove', track)
+    stage.addEventListener('pointerleave', reset)
+
+    const hemi = new THREE.HemisphereLight(cfg.hemiSkyColor, cfg.hemiGroundColor, cfg.hemiIntensity)
+    scene.add(hemi)
+
+    const ambient = new THREE.AmbientLight(cfg.ambientColor, cfg.ambientIntensity)
+    scene.add(ambient)
+
+    // Warm front-left fill so the facade glows while the visible sun sits low behind the house.
+    const fill = new THREE.DirectionalLight(cfg.fillColor, cfg.fillIntensity)
+    fill.position.set(-22, 14, 30)
+    scene.add(fill)
+
+    const sun = new THREE.DirectionalLight(cfg.sunColor, cfg.sunIntensity)
+    sun.position.set(cfg.sunStartX, cfg.sunStartY, cfg.sunZ)
+    sun.castShadow = cfg.shadows
+    const shadowSize = el.clientWidth < 820 ? 1024 : 2048
+    sun.shadow.mapSize.set(shadowSize, shadowSize)
+    Object.assign(sun.shadow.camera, {
+      left: -55,
+      right: 55,
+      top: 50,
+      bottom: -50,
+      near: 1,
+      far: 160,
+    })
+    sun.shadow.bias = cfg.shadowBias
+    sun.shadow.normalBias = cfg.shadowNormalBias
+    sun.shadow.camera.updateProjectionMatrix()
+    scene.add(sun)
+
+    // Interactive OrbitControls (active when mode === 'orbit')
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = true
+    controls.dampingFactor = 0.06
+    controls.target.set(cfg.targetX, cfg.targetY, cfg.targetZ)
+    controls.enabled = cfg.mode === 'orbit'
+    controls.autoRotate = cfg.autoRotate
+    controls.autoRotateSpeed = cfg.autoRotateSpeed
+    controls.update()
+
+    const applyEnvironment = () => {
+      dawn.set(cfg.dawnColor)
+      dusk.set(cfg.duskColor)
+      skyUniforms.uZenith.value.set(cfg.skyZenithColor)
+      skyUniforms.uHorizon.value.set(cfg.skyHorizonColor)
+      skyUniforms.uGround.value.set(cfg.skyGroundColor)
+      skyUniforms.uGlow.value.set(cfg.skyGlowColor)
+      skyUniforms.uCloudLit.value.set(cfg.cloudLitColor)
+      skyUniforms.uCloudShade.value.set(cfg.cloudShadowColor)
+      fog.color.set(cfg.fogColor)
+      fog.near = cfg.fogNear
+      fog.far = cfg.fogFar
+      scene.fog = cfg.fogEnabled ? fog : null
+
+      renderer.toneMapping = TONE_MAP[cfg.toneMapping] ?? THREE.ACESFilmicToneMapping
+      renderer.toneMappingExposure = cfg.exposure
+      renderer.shadowMap.enabled = cfg.shadows
+
+      sun.color.set(cfg.sunColor)
+      sun.intensity = cfg.sunIntensity
+      sun.castShadow = cfg.shadows
+      sun.shadow.bias = cfg.shadowBias
+      sun.shadow.normalBias = cfg.shadowNormalBias
+
+      hemi.color.set(cfg.hemiSkyColor)
+      hemi.groundColor.set(cfg.hemiGroundColor)
+      hemi.intensity = cfg.hemiIntensity
+
+      ambient.color.set(cfg.ambientColor)
+      ambient.intensity = cfg.ambientIntensity
+
+      fill.color.set(cfg.fillColor)
+      fill.intensity = cfg.fillIntensity
+
+      controls.enabled = cfg.mode === 'orbit'
+      controls.autoRotate = cfg.autoRotate
+      controls.autoRotateSpeed = cfg.autoRotateSpeed
+      controls.target.set(cfg.targetX, cfg.targetY, cfg.targetZ)
+      setOrbitActive(cfg.mode === 'orbit')
+
       const mobile = el.clientWidth < 700
-      camera.position.set(-20 + 14*p, 8 - 2*p, (mobile ? 58 : 46) - (mobile ? 14 : 17)*p)
-      camera.lookAt(0, 3, 5)
-      sky.lerpColors(dawn, dusk, p); sun.position.set(-10 + 20*p, 20 - 8*p, 15)
+      camera.fov = mobile ? cfg.fovMobile : cfg.fov
+      camera.updateProjectionMatrix()
+
+      if (model) {
+        model.position.set(cfg.modelX, cfg.modelY, cfg.modelZ)
+        model.rotation.y = THREE.MathUtils.degToRad(cfg.modelRotY)
+        model.scale.setScalar(cfg.modelScale)
+      }
+
+      if (autoSave) saveFacadeConfig(cfg)
+    }
+
+    // Wind reaction: vertex-driven sway for the lawn (traveling gust ripples + normal shimmer) and ferns (bending).
+    const windStart = performance.now()
+    const windPatched = new WeakSet<THREE.Material>()
+    const patchWind = (mat: THREE.Material, kind: WindKind) => {
+      if (windPatched.has(mat)) return
+      windPatched.add(mat)
+      const normalsByKind: Record<WindKind, string> = {
+        grass: `float gPhase=position.x*0.34+position.z*0.19+uTime*1.35;
+             float gGust=pow(max(0.0,sin(position.x*0.06+position.z*0.045+uTime*0.45)),3.0);
+             objectNormal.x+=cos(gPhase)*0.22*(0.3+gGust);
+             objectNormal.z+=cos(gPhase)*0.12*(0.3+gGust);
+             objectNormal=normalize(objectNormal);`,
+        fern: `float fH=clamp((position.y-0.70)/0.55,0.0,1.0);
+             float fBend=fH*fH;
+             float fPhase=uTime*1.7+position.x*0.85+position.z*0.65;
+             float fPhase2=uTime*2.9+position.x*2.1-position.z*1.6;
+             float fSway=sin(fPhase)*0.6+sin(fPhase2)*0.25+0.35*sin(uTime*0.55+position.x*0.12+position.z*0.09);`,
+        tree: `float tH=clamp(position.y/5.5,0.0,1.0);
+             vec4 tWp=modelMatrix*vec4(position,1.0);
+             float tPh=uTime*1.15+tWp.x*0.42+tWp.z*0.36;
+             float tPh2=uTime*2.4+tWp.x*1.25-tWp.z*1.05;
+             float tSway=sin(tPh)*0.6+sin(tPh2)*0.3+0.3*sin(uTime*0.42+tWp.x*0.11+tWp.z*0.09);
+             objectNormal.x+=cos(tPh)*0.18*tH;
+             objectNormal.z+=cos(tPh2)*0.12*tH;
+             objectNormal=normalize(objectNormal);`,
+        shrub: `float sH=clamp(position.y/0.6,0.0,1.0);
+             vec4 sWp=modelMatrix*vec4(position,1.0);
+             float sPh=uTime*2.1+sWp.x*1.7+sWp.z*1.35;
+             float sPh2=uTime*3.4+sWp.x*3.1-sWp.z*2.6;
+             float sSway=sin(sPh)*0.6+sin(sPh2)*0.3;`,
+      }
+      const motionByKind: Record<WindKind, string> = {
+        grass: `float gPhase2=position.x*0.92-position.z*0.57+uTime*2.4;
+             float gWave=sin(gPhase)*0.6+sin(gPhase2)*0.28;
+             transformed.y+=gWave*(0.03+gGust*0.07);`,
+        fern: `transformed.x+=fSway*0.06*fBend;
+             transformed.z+=sin(fPhase*0.9+1.3)*0.04*fBend;
+             transformed.y-=abs(fSway)*fSway*0.012*fBend;`,
+        tree: `float tBend=tH*tH;
+             transformed.x+=tSway*0.15*tBend;
+             transformed.z+=sin(tPh*0.8+1.7)*0.09*tBend;
+             transformed.y-=abs(tSway)*tSway*0.02*tBend;`,
+        shrub: `float sBend=sH*sH;
+             transformed.x+=sSway*0.045*sBend;
+             transformed.z+=sin(sPh*0.9+1.1)*0.03*sBend;
+             transformed.y-=abs(sSway)*sSway*0.008*sBend;`,
+      }
+      const normals = normalsByKind[kind]
+      const motion = motionByKind[kind]
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = windTime
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uTime;')
+          .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${normals}`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>\n${motion}`)
+      }
+      mat.customProgramCacheKey = () => `wind-${kind}`
+      mat.needsUpdate = true
+    }
+
+    let model: THREE.Object3D | undefined
+    let autoStart = performance.now()
+    const draco = new DRACOLoader()
+    draco.setDecoderPath('/draco/')
+    const gltfLoader = new GLTFLoader()
+    gltfLoader.setDRACOLoader(draco)
+    gltfLoader.load(
+      '/models/aarambika-concept.glb',
+      (gltf) => {
+        gltf.scene.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            o.castShadow = true
+            o.receiveShadow = true
+            const mats = Array.isArray(o.material) ? o.material : [o.material]
+            mats.forEach((m) => {
+              const kind = WIND_KIND_BY_MATERIAL[m.name]
+              if (kind) patchWind(m, kind)
+            })
+          }
+        })
+        if (!disposed) {
+          model = gltf.scene
+          model.position.set(cfg.modelX, cfg.modelY, cfg.modelZ)
+          model.rotation.y = THREE.MathUtils.degToRad(cfg.modelRotY)
+          model.scale.setScalar(cfg.modelScale)
+          scene.add(model)
+          autoStart = performance.now()
+          renderer.domElement.style.opacity = '1'
+        }
+      },
+      undefined,
+      () => {
+        if (!disposed) setFailed(true)
+      },
+    )
+
+    // ==================== Build lil-gui Studio Controller ====================
+    const gui = new GUI({ title: 'Facade 3D Environment' })
+    guiRef.current = gui
+    if (!panelOpen) gui.hide()
+
+    const saveActions = {
+      autoSave: true,
+      saveNow: () => {
+        saveFacadeConfig(cfg)
+        notify('Saved to browser storage')
+      },
+      copyJSON: () => {
+        const json = JSON.stringify(cfg, null, 2)
+        navigator.clipboard
+          ?.writeText(json)
+          .then(() => notify('Copied JSON config!'))
+          .catch(() => notify('Clipboard blocked — use Download JSON'))
+      },
+      downloadJSON: () => {
+        const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = 'aarambika-facade-config.json'
+        a.click()
+        URL.revokeObjectURL(url)
+        notify('Downloaded JSON config')
+      },
+      captureAsStart: () => {
+        cfg.camStartX = Number(camera.position.x.toFixed(2))
+        cfg.camStartY = Number(camera.position.y.toFixed(2))
+        cfg.camStartZ = Number(camera.position.z.toFixed(2))
+        cfg.targetX = Number(controls.target.x.toFixed(2))
+        cfg.targetY = Number(controls.target.y.toFixed(2))
+        cfg.targetZ = Number(controls.target.z.toFixed(2))
+        gui.controllersRecursive().forEach((c) => c.updateDisplay())
+        applyEnvironment()
+        notify('Captured Orbit camera as Start')
+      },
+      captureAsEnd: () => {
+        cfg.camEndX = Number(camera.position.x.toFixed(2))
+        cfg.camEndY = Number(camera.position.y.toFixed(2))
+        cfg.camEndZ = Number(camera.position.z.toFixed(2))
+        cfg.targetEndX = Number(controls.target.x.toFixed(2))
+        cfg.targetEndY = Number(controls.target.y.toFixed(2))
+        cfg.targetEndZ = Number(controls.target.z.toFixed(2))
+        gui.controllersRecursive().forEach((c) => c.updateDisplay())
+        applyEnvironment()
+        notify('Captured Orbit camera as End')
+      },
+      resetDefaults: () => {
+        Object.assign(cfg, DEFAULT_FACADE_CONFIG)
+        clearFacadeConfig()
+        gui.controllersRecursive().forEach((c) => c.updateDisplay())
+        applyEnvironment()
+        notify('Reset to defaults')
+      },
+    }
+
+    const onChange = () => applyEnvironment()
+
+    const fCam = gui.addFolder('Camera & Mode')
+    fCam.add(cfg, 'mode', ['auto', 'scroll', 'orbit']).name('Camera Mode').onChange(onChange)
+    fCam.add(cfg, 'overrideScroll').name('Manual Scrub').onChange(onChange)
+    fCam.add(cfg, 'scrollPreview', 0, 1, 0.01).name('Scrub Progress').onChange(onChange)
+    fCam.add(cfg, 'autoDuration', 4, 60, 1).name('Cinematic Duration (s)').onChange(onChange)
+    fCam.add(cfg, 'autoHold', 0, 15, 0.5).name('End Hold (s)').onChange(onChange)
+    fCam.add(cfg, 'autoLoop').name('Loop (Ping-Pong)').onChange(onChange)
+    fCam.add(cfg, 'fov', 20, 80, 1).name('Desktop FOV Start').onChange(onChange)
+    fCam.add(cfg, 'fovEnd', 20, 80, 1).name('Desktop FOV End').onChange(onChange)
+    fCam.add(cfg, 'fovMobile', 20, 90, 1).name('Mobile FOV Start').onChange(onChange)
+    fCam.add(cfg, 'fovMobileEnd', 20, 90, 1).name('Mobile FOV End').onChange(onChange)
+    fCam.add(cfg, 'camStartX', -60, 60, 0.5).name('Start X').onChange(onChange)
+    fCam.add(cfg, 'camStartY', -10, 60, 0.5).name('Start Y').onChange(onChange)
+    fCam.add(cfg, 'camStartZ', 5, 90, 0.5).name('Start Z').onChange(onChange)
+    fCam.add(cfg, 'camEndX', -60, 60, 0.5).name('End X').onChange(onChange)
+    fCam.add(cfg, 'camEndY', -10, 60, 0.5).name('End Y').onChange(onChange)
+    fCam.add(cfg, 'camEndZ', 5, 90, 0.5).name('End Z').onChange(onChange)
+    fCam.add(cfg, 'targetX', -30, 30, 0.5).name('LookAt Start X').onChange(onChange)
+    fCam.add(cfg, 'targetY', -10, 20, 0.5).name('LookAt Start Y').onChange(onChange)
+    fCam.add(cfg, 'targetZ', -30, 30, 0.5).name('LookAt Start Z').onChange(onChange)
+    fCam.add(cfg, 'targetEndX', -30, 30, 0.5).name('LookAt End X').onChange(onChange)
+    fCam.add(cfg, 'targetEndY', -10, 20, 0.5).name('LookAt End Y').onChange(onChange)
+    fCam.add(cfg, 'targetEndZ', -30, 30, 0.5).name('LookAt End Z').onChange(onChange)
+    fCam.add(cfg, 'autoRotate').name('Orbit Auto-Rotate').onChange(onChange)
+    fCam.add(cfg, 'autoRotateSpeed', 0.1, 4, 0.1).name('Rotate Speed').onChange(onChange)
+    fCam.add(saveActions, 'captureAsStart').name('Use Orbit → Start')
+    fCam.add(saveActions, 'captureAsEnd').name('Use Orbit → End')
+
+    const fSky = gui.addFolder('Sky & Atmosphere')
+    fSky.addColor(cfg, 'dawnColor').name('Dawn Sky').onChange(onChange)
+    fSky.addColor(cfg, 'duskColor').name('Dusk Sky').onChange(onChange)
+    fSky.addColor(cfg, 'skyZenithColor').name('Sky Zenith').onChange(onChange)
+    fSky.addColor(cfg, 'skyHorizonColor').name('Sky Horizon').onChange(onChange)
+    fSky.addColor(cfg, 'skyGroundColor').name('Sky Ground Haze').onChange(onChange)
+    fSky.addColor(cfg, 'skyGlowColor').name('Sun Glow').onChange(onChange)
+    fSky.addColor(cfg, 'cloudLitColor').name('Cloud Lit').onChange(onChange)
+    fSky.addColor(cfg, 'cloudShadowColor').name('Cloud Shade').onChange(onChange)
+    fSky.add(cfg, 'fogEnabled').name('Fog Enabled').onChange(onChange)
+    fSky.addColor(cfg, 'fogColor').name('Fog Color').onChange(onChange)
+    fSky.add(cfg, 'fogNear', 5, 100, 1).name('Fog Near').onChange(onChange)
+    fSky.add(cfg, 'fogFar', 30, 220, 1).name('Fog Far').onChange(onChange)
+    fSky.add(cfg, 'toneMapping', ['ACESFilmic', 'Neutral', 'Reinhard', 'Linear']).name('Tone Mapping').onChange(onChange)
+    fSky.add(cfg, 'exposure', 0.25, 2.5, 0.02).name('Exposure').onChange(onChange)
+    fSky.close()
+
+    const fLight = gui.addFolder('Lighting')
+    fLight.addColor(cfg, 'sunColor').name('Sun Color').onChange(onChange)
+    fLight.add(cfg, 'sunIntensity', 0, 8, 0.05).name('Sun Intensity').onChange(onChange)
+    fLight.add(cfg, 'sunStartX', -40, 40, 0.5).name('Sun Start X').onChange(onChange)
+    fLight.add(cfg, 'sunEndX', -40, 40, 0.5).name('Sun End X').onChange(onChange)
+    fLight.add(cfg, 'sunStartY', 2, 50, 0.5).name('Sun Start Y').onChange(onChange)
+    fLight.add(cfg, 'sunEndY', 2, 50, 0.5).name('Sun End Y').onChange(onChange)
+    fLight.add(cfg, 'sunZ', -40, 40, 0.5).name('Sun Z').onChange(onChange)
+    fLight.add(cfg, 'shadows').name('Shadows').onChange(onChange)
+    fLight.add(cfg, 'shadowBias', -0.005, 0.005, 0.0001).name('Shadow Bias').onChange(onChange)
+    fLight.add(cfg, 'shadowNormalBias', 0, 0.5, 0.01).name('Normal Bias').onChange(onChange)
+    fLight.addColor(cfg, 'hemiSkyColor').name('Hemi Sky').onChange(onChange)
+    fLight.addColor(cfg, 'hemiGroundColor').name('Hemi Ground').onChange(onChange)
+    fLight.add(cfg, 'hemiIntensity', 0, 4, 0.05).name('Hemi Intensity').onChange(onChange)
+    fLight.addColor(cfg, 'ambientColor').name('Ambient Color').onChange(onChange)
+    fLight.add(cfg, 'ambientIntensity', 0, 2, 0.05).name('Ambient Intensity').onChange(onChange)
+    fLight.addColor(cfg, 'fillColor').name('Facade Fill Color').onChange(onChange)
+    fLight.add(cfg, 'fillIntensity', 0, 4, 0.05).name('Facade Fill Intensity').onChange(onChange)
+    fLight.close()
+
+    const fModel = gui.addFolder('Model Transform')
+    fModel.add(cfg, 'modelX', -30, 30, 0.25).name('Pos X').onChange(onChange)
+    fModel.add(cfg, 'modelY', -20, 20, 0.25).name('Pos Y').onChange(onChange)
+    fModel.add(cfg, 'modelZ', -30, 30, 0.25).name('Pos Z').onChange(onChange)
+    fModel.add(cfg, 'modelRotY', -180, 180, 1).name('Rotate Y°').onChange(onChange)
+    fModel.add(cfg, 'modelScale', 0.2, 3, 0.02).name('Scale').onChange(onChange)
+    fModel.close()
+
+    const fSave = gui.addFolder('Save & Export')
+    fSave
+      .add(saveActions, 'autoSave')
+      .name('Auto-Save')
+      .onChange((v: boolean) => {
+        autoSave = v
+      })
+    fSave.add(saveActions, 'saveNow').name('Save to Browser')
+    fSave.add(saveActions, 'copyJSON').name('Copy JSON Config')
+    fSave.add(saveActions, 'downloadJSON').name('Download JSON')
+    fSave.add(saveActions, 'resetDefaults').name('Reset Defaults')
+
+    const resize = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight || 1
+      renderer.setSize(w, h)
+      camera.aspect = w / h
+      camera.fov = w < 700 ? cfg.fovMobile : cfg.fov
+      camera.updateProjectionMatrix()
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(el)
+    resize()
+
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Cinematic progress: 0 = start pose, 1 = end pose. Plays automatically on landing.
+    const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+    const autoProgress = (now: number) => {
+      const duration = Math.max(1, cfg.autoDuration)
+      const hold = Math.max(0, cfg.autoHold)
+      const t = (now - autoStart) / 1000
+      if (cfg.autoLoop) {
+        const cycle = 2 * (duration + hold)
+        const ct = ((t % cycle) + cycle) % cycle
+        if (ct < duration) return easeInOut(ct / duration)
+        if (ct < duration + hold) return 1
+        if (ct < 2 * duration + hold) return 1 - easeInOut((ct - duration - hold) / duration)
+        return 0
+      }
+      return easeInOut(Math.min(1, t / duration))
+    }
+
+    const hero = root.closest('.hero')
+    let previous = performance.now()
+    let lastSun = -1
+    const draw = (now: number) => {
+      raf = requestAnimationFrame(draw)
+
+      if (!model) return
+      const r = (hero ?? root).getBoundingClientRect()
+      if (r.bottom <= 0 || r.top >= innerHeight || document.querySelector('dialog[open]')) return
+      const travel = hero && !reduced ? THREE.MathUtils.clamp(-r.top / Math.max(1, r.height - el.clientHeight), 0, 1) : 0
+      const delta = Math.min(.05, (now - previous) / 1000)
+      previous = now
+      if (!reduced) damp2(glow.pointer, pointer, .35, delta)
+      let p = 0
+      if (cfg.mode === 'scroll') {
+        p = cfg.overrideScroll ? cfg.scrollPreview : reduced ? 0.35 : travel
+      } else if (cfg.mode === 'auto') {
+        if (reduced) p = 1
+        else if (cfg.overrideScroll) p = cfg.scrollPreview
+        else p = autoProgress(now)
+      }
+
+      if (cfg.mode === 'orbit') {
+        controls.update()
+      } else {
+        const mobile = el.clientWidth < 700
+        const zOffset = mobile ? 12 : 0
+        camera.position.set(
+          THREE.MathUtils.lerp(cfg.camStartX, cfg.camEndX, p),
+          THREE.MathUtils.lerp(cfg.camStartY, cfg.camEndY, p),
+          THREE.MathUtils.lerp(cfg.camStartZ + zOffset, cfg.camEndZ + zOffset * 0.8, p),
+        )
+        camera.position.x += glow.pointer.x * 1.6
+        camera.position.y += glow.pointer.y * .7
+        camera.position.z -= travel * 11
+        camera.lookAt(
+          THREE.MathUtils.lerp(cfg.targetX, cfg.targetEndX, p),
+          THREE.MathUtils.lerp(cfg.targetY, cfg.targetEndY, p),
+          THREE.MathUtils.lerp(cfg.targetZ, cfg.targetEndZ, p),
+        )
+        const fov = THREE.MathUtils.lerp(
+          mobile ? cfg.fovMobile : cfg.fov,
+          mobile ? cfg.fovMobileEnd : cfg.fovEnd,
+          p,
+        )
+        if (Math.abs(camera.fov - fov) > 0.001) {
+          camera.fov = fov
+          camera.updateProjectionMatrix()
+        }
+      }
+
+      sky.lerpColors(dawn, dusk, p)
+      sun.position.set(
+        THREE.MathUtils.lerp(cfg.sunStartX, cfg.sunEndX, p),
+        THREE.MathUtils.lerp(cfg.sunStartY, cfg.sunEndY, p),
+        cfg.sunZ,
+      )
+      skyDome.position.copy(camera.position)
+      skyUniforms.uSunDir.value.copy(sun.position).normalize()
+      if (!reduced) glow.time = windTime.value = (now - windStart) / 1000
+      // Once the sun settles, reuse the shadow atlas for the static architecture.
+      sun.shadow.autoUpdate = !hero || p !== lastSun
+      lastSun = p
       renderer.render(scene, camera)
     }
-    draw()
+    draw(performance.now())
+
+    // Keyboard shortcut: Ctrl+Shift+G toggles the controller panel
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'g') {
+        e.preventDefault()
+        setPanelOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+
     return () => {
-      disposed = true; cancelAnimationFrame(raf); observer.disconnect()
-      scene.traverse(o => {
+      disposed = true
+      cancelAnimationFrame(raf)
+      window.removeEventListener('keydown', onKey)
+      observer.disconnect()
+      stage.removeEventListener('pointermove', track)
+      stage.removeEventListener('pointerleave', reset)
+      motes.dispose()
+      glow.dispose()
+      clouds.dispose()
+      draco.dispose()
+      controls.dispose()
+      gui.destroy()
+      guiRef.current = null
+      scene.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose()
-         const mats = Array.isArray(o.material) ? o.material : [o.material]
-          mats.forEach(m => m.dispose())
+          const mats = Array.isArray(o.material) ? o.material : [o.material]
+          mats.forEach((m) => m.dispose())
         }
       })
-      renderer.dispose(); renderer.domElement.remove()
+      renderer.dispose()
+      renderer.domElement.remove()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  return <section ref={section} aria-label="Reference-based 3D concept of Aarambika" style={{position:'absolute',inset:0,padding:0,overflow:'hidden'}}><div ref={host} aria-hidden="true" style={{position:'absolute',inset:0,background:failed ? "url('/images/ref-facade.jpeg') center / cover" : '#c9dbe3'}} /><small style={{position:'absolute',right:'1rem',bottom:'1rem',color:'white',background:'rgba(0,0,0,.6)',padding:'.3rem .5rem',pointerEvents:'none'}}>Reference-based 3D concept</small></section>
+
+  return (
+    <section
+      ref={section}
+      aria-label="Aarambika 3D cinematic view"
+      style={{ position: 'absolute', inset: 0, padding: 0, overflow: 'hidden' }}
+    >
+      <div
+        ref={host}
+        aria-hidden={!orbitActive}
+        data-lenis-prevent={orbitActive || undefined}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: orbitActive ? 'auto' : 'none',
+          cursor: orbitActive ? 'grab' : 'default',
+          background: failed ? "url('/images/ref-facade.jpeg') center / cover" : "url('/images/hero-sunrise.jpg') center / cover",
+        }}
+      />
+
+      {panelOpen && toast && (
+        <div className="facade-ctrl-toast" role="status">
+          {toast}
+        </div>
+      )}
+    </section>
+  )
 }

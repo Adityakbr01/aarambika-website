@@ -9,6 +9,7 @@ import { Occasions } from './Occasions'
 import { Spaces } from './Spaces'
 import { RequestForm, type OpenForm, type Selection } from './RequestForm'
 import { headerHeight, jumpTo, useJourney } from './useJourney'
+import { CinematicHome } from './CinematicHome'
 
 const pages = {
   '/about': {title:'About Aarambika', src:FACADE, text:'Aarambika brings a Bali-inspired convention hall and a rooftop garden together in Bengaluru, Karnataka. From a carved entrance to a shaded dining pavilion, each space has its own part in your day.'},
@@ -37,6 +38,7 @@ function Details({path,open}: {path:string;open:OpenForm}) {
 }
 
 function Footer({open,home}: {open:OpenForm;home:boolean}) {
+  const [year] = useState(() => new Date().getFullYear())
   return <footer className="dark">
     <div className="footer-panel">
       <div className="wrap">
@@ -53,7 +55,7 @@ function Footer({open,home}: {open:OpenForm;home:boolean}) {
           <a className="circle" aria-label="Back to top" href={home ? '#top' : '/'}><ArrowUp/></a>
         </div>
         <div aria-hidden="true" className="wordmark">Aarambika</div>
-        <div className="copyright"><span>© {new Date().getFullYear()} Aarambika</span><a href="/privacy">Privacy notice</a></div>
+        <div className="copyright"><span>© {year} Aarambika</span><a href="/privacy">Privacy notice</a></div>
       </div>
     </div>
   </footer>
@@ -61,6 +63,11 @@ function Footer({open,home}: {open:OpenForm;home:boolean}) {
 
 export default function LandingPage() {
   const [path] = useState(() => formAtPath() ? '/' : location.pathname.replace(/\/$/, '') || '/')
+  if (path === '/' && new URLSearchParams(location.search).has('studio')) return <CinematicHome />
+  return <SitePage path={path} />
+}
+
+function SitePage({ path }: { path: string }) {
   const home = path === '/'
   const root = useRef<HTMLDivElement>(null)
   const [menu, setMenu] = useState(false)
@@ -110,7 +117,9 @@ export default function LandingPage() {
       setMenu(false)
       const isTop = hash === '#top'
       if (hash === '#spaces') setRoof(false)
-      jumpTo(target,isTop ? 0 : -headerHeight())
+      const lenis = getLenis()
+      if (hash === '#entrances' && lenis) lenis.scrollTo(target, { offset: -headerHeight(), duration: 1.65 })
+      else jumpTo(target,isTop ? 0 : -headerHeight())
       const focus = target.querySelector<HTMLElement>('h1,h2') || target
       focus.tabIndex = -1
       focus.focus({preventScroll:true})
@@ -133,18 +142,21 @@ export default function LandingPage() {
   },[home])
 
   const detail = pages[path as keyof typeof pages]
+  const [now] = useState(() => Date.now())
   const notice = import.meta.env.VITE_PREVIEW_START && import.meta.env.VITE_PREVIEW_END &&
-    Date.now() >= Date.parse(import.meta.env.VITE_PREVIEW_START) && Date.now() < Date.parse(import.meta.env.VITE_PREVIEW_END)
+    now >= Date.parse(import.meta.env.VITE_PREVIEW_START) && now < Date.parse(import.meta.env.VITE_PREVIEW_END)
   return <div ref={root} className={home ? 'journey' : 'inner-page'}>
     <a href="#main" className="skip">Skip to content</a>
     {home && notice && <div className="notice">{SITE_META.announcement}
       <button onClick={() => open({kind:'enquire',message:SITE_META.announcementPrefill})}>Request a visit <ArrowUpRight/></button></div>}
     <header className={menu ? 'menu-active' : ''}>
       <a href="/#top" aria-label="Aarambika home"><BrandMark/></a>
-      <nav id="nav" aria-label="Main navigation">
+      <nav data-lenis-prevent={menu || undefined} id="nav" aria-label="Main navigation">
         {NAV_LINKS.map(item => <a key={item.href} href={'/' + item.href}>{item.label}</a>)}
         <a className="mobile-link" href="/amenities">Amenities</a>
         <a className="mobile-link" href="/faq">FAQ</a>
+        <a className="mobile-link" href="/booking">Booking</a>
+        <a className="mobile-link" href="/enquire">Enquiry</a>
       </nav>
       <div className="quick">
         <button onClick={() => open({kind:'enquire'})}>Enquiry</button>
@@ -154,7 +166,7 @@ export default function LandingPage() {
     </header>
     <main id="main" inert={menu}>
       {home ? <>
-        <Hero open={open}/>
+        <Hero/>
         <Entrances open={open}/>
         <Facts/>
         <Spaces roof={roof} setRoof={setRoof} open={open} refresh={refresh} paint={paint}/>
