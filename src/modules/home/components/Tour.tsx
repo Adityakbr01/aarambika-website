@@ -1,0 +1,164 @@
+import { FacadeExperience } from './FacadeExperience'
+import { useState } from 'react'
+import { ArrowDown, ArrowDownRight, ArrowUpRight, Check, Minus, Plus, Sun, Moon } from 'lucide-react'
+import { DAY, ENTRANCES, FACADE, FACILITIES, FAQS, FOUNTAIN, GATE, HALL, NIGHT, OVERVIEW, ROOF, SITE_META } from '../../../constant/site'
+import { Picture, PhotoLabel } from './Views'
+import type { OpenForm } from './RequestForm'
+
+export function Actions({ open, areaId }: {open: OpenForm; areaId?: string}) {
+  return <div className="actions">
+    <button className="btn" onClick={() => open({kind:'booking', areaId})}>Book the venue <ArrowUpRight/></button>
+    <button className="link" onClick={() => open({kind:'enquire'})}>Make an enquiry <ArrowUpRight/></button>
+  </div>
+}
+
+export function Hero({open}: {open:OpenForm}) {
+  const [selected, setSelected] = useState(0)
+  const slides = [
+    {src:FACADE, label:'The facade'},
+    {src:HALL, label:'Grand Hall'},
+    {src:ROOF, label:'Rooftop Garden'},
+  ]
+  return <section className="hero dark" id="top">
+    <div className="hero-stage">
+      <FacadeExperience/>
+      {selected !== 0 && <div key={selected} className="frame alternate"><Picture eager src={slides[selected].src} alt={slides[selected].label}/></div>}
+      <div className="hero-shade"/>
+      <div className="hero-content wrap">
+        <p className="place"><span/>Bengaluru, Karnataka</p>
+        <h1 id="hero-heading" tabIndex={-1}>Where Nature<br/><em>Celebrates With You</em></h1>
+        <p className="intro">A Bali-inspired convention hall and rooftop garden in Bengaluru.</p>
+        <Actions open={open}/>
+      </div>
+      <div className="hero-floor wrap">
+        <a href="#entrances" className="scroll-cue"><span className="circle"><ArrowDown/></span>Scroll to explore</a>
+        <div className="previews" role="group" aria-label="Preview the venue">
+          <div aria-live="polite">{slides[selected].label}<PhotoLabel src={slides[selected].src}/></div>
+          {slides.map(({src,label},i) => <button key={src} onClick={() => setSelected(i)} aria-label={'Preview ' + label} aria-pressed={i === selected}>
+            <Picture src={src} alt=""/>
+          </button>)}
+        </div>
+      </div>
+    </div>
+  </section>
+}
+
+export function Entrances({open}: {open:OpenForm}) {
+  const [active,setActive] = useState(0)
+  const src = active ? FOUNTAIN : GATE
+  return <section className="entry section wrap split" id="entrances">
+    <figure className="arch"><div className="frame drift"><Picture src={src} alt={ENTRANCES[active].headline}/></div><PhotoLabel src={src}/></figure>
+    <div>
+      <h2>Two entrances.<br/><em>One warm welcome.</em></h2>
+      <div className="choices" role="group" aria-label="Choose entrance">{ENTRANCES.map((item,i) => <button key={item.id} aria-pressed={active === i} onClick={() => setActive(i)}>{active === i && <Check size={14}/>}{item.label}</button>)}</div>
+      <p aria-live="polite">{ENTRANCES[active].description}</p>
+      <div className="actions"><a href="#spaces" className="btn">Explore spaces <ArrowDownRight/></a>
+        <button className="link" onClick={() => open({kind:'enquire',message:ENTRANCES[active].prefill})}>Ask for directions <ArrowUpRight/></button></div>
+    </div>
+  </section>
+}
+
+export function Facts() {
+  return <section id="venue" className="facts wrap">
+    <h2>Plan your day<br/><em>at a glance.</em></h2>
+    <a href="/spaces/hall"><strong>30 ft</strong>Vaulted ceiling</a>
+    <a href="/amenities#green-rooms"><strong>Two</strong>Private green rooms</a>
+    <a href="/amenities#parking"><strong>On site</strong>Guest parking</a>
+    <a className="link" href="/amenities">View amenities <ArrowUpRight/></a>
+  </section>
+}
+
+export function Gardens(){
+  return <section id="details" className="garden wrap section">
+    <figure><div className="frame drift"><Picture src="/images/ref-well.jpeg" alt="A flowering canopy over a stone well"/></div><PhotoLabel src="/images/ref-well.jpeg"/></figure>
+    <div><h2>A moment<br/><em>in the garden.</em></h2>
+      <p>Follow the water to a quiet corner beneath the pergola, with space for up to 15 guests.</p>
+      <a className="link" href="/gallery?category=gardens">View garden photos <ArrowUpRight/></a>
+    </div>
+    <figure><div className="frame drift"><Picture src={FOUNTAIN} alt="A carved fountain and water lilies"/></div><PhotoLabel src={FOUNTAIN}/></figure>
+  </section>
+}
+
+export function Dining({ open, full = false }: {open:OpenForm; full?:boolean}) {
+  const [night, setNight] = useState<boolean | null>(null)
+  const Heading = full ? 'h1' : 'h2'
+  return <section id="dining" className="dining-scene split dark">
+    <div className="dining-text">
+      <Heading>Gather around<br/><em>the table.</em></Heading>
+      <p>Share a meal in the open-air pavilion, served from an enclosed vegetarian kitchen.</p>
+      {full && <p>Separate areas for preparation, storage, cooking and washing support the service counter. Ask the team about dining arrangements for your event.</p>}
+      <div className="actions">
+        {!full && <a href="/dining" className="btn">Explore dining <ArrowUpRight/></a>}
+        <button className="link" onClick={() => open({kind:'enquire',message:'Could you tell me about catering at Aarambika?'})}>Ask about catering <ArrowUpRight/></button>
+      </div>
+    </div>
+    <figure>
+      <div className="frame"><Picture src={DAY} alt="Dining pavilion by day"/></div>
+      <div className="frame night" style={night === null ? undefined : {clipPath: night ? 'none' : 'inset(0 100% 0 0)'}}><Picture src={NIGHT} alt="The pavilion lit up at dusk"/></div>
+      <div className="time-switch"><button aria-pressed={night === false} onClick={() => setNight(false)}><Sun/> Day</button><button aria-pressed={night === true} onClick={() => setNight(true)}><Moon/> Dusk</button></div>
+      <PhotoLabel src={DAY}/>
+    </figure>
+  </section>
+}
+
+export function Amenities({full = false}: {full?: boolean}) {
+  const [active,setActive] = useState(() => FACILITIES.find(item => '#' + item.id === location.hash) || FACILITIES[0])
+  const Heading = full ? 'h1' : 'h2'
+  return <section className="wrap section split facilities" id="amenities">
+    <figure><Picture src={OVERVIEW} alt="Illustrative view of the grounds"/><PhotoLabel src={OVERVIEW}/>
+      {FACILITIES.map(item => <button style={{left:item.x+'%',top:item.y+'%'}} key={item.id} aria-pressed={item === active} aria-label={'Show ' + item.label} className="marker" onClick={() => setActive(item)}><Plus/></button>)}
+    </figure>
+    <div>
+      <Heading>Guest <em>facilities</em></Heading>
+      <div className="facility-list">{FACILITIES.map(item => <button key={item.id} aria-pressed={active === item} onClick={() => setActive(item)}>{item.label}</button>)}</div>
+      <p aria-live="polite">{active.summary}</p>
+      <a className="link" href={full ? '/contact' : '/amenities'}>{full ? 'Plan a visit' : 'View all amenities'} <ArrowUpRight/></a>
+    </div>
+  </section>
+}
+
+export function Location({open,full = false}: {open:OpenForm;full?:boolean}) {
+  const Heading = full ? 'h1' : 'h2'
+  return <section className="location split dark" id="location">
+    <div className="location-text">
+      <Heading>Find us in<br/><em>Bengaluru.</em></Heading>
+      <p>Choose an entrance and our team will share directions for your visit.</p>
+      {ENTRANCES.map(entry => <button className="approach" key={entry.id} onClick={() => open({kind:'enquire',message:entry.prefill})}>
+        <span>{entry.label}</span><span>Ask for directions <ArrowUpRight/></span>
+      </button>)}
+      <button className="btn" onClick={() => open({kind:'enquire',message:SITE_META.announcementPrefill})}>Request a visit <ArrowUpRight/></button>
+    </div>
+    <figure><div className="frame drift"><Picture src={GATE} alt="The timber gate at sunset"/></div><PhotoLabel src={GATE}/></figure>
+  </section>
+}
+
+export function Questions({open,full = false}: {open:OpenForm;full?:boolean}) {
+  const [active,setActive] = useState('')
+  const Heading = full ? 'h1' : 'h2'
+  return <section className="wrap section split questions" id="faq">
+    <div><Heading>Before <em>you visit.</em></Heading>{!full && <a href="/faq" className="link">All questions <ArrowUpRight/></a>}</div>
+    <div>{FAQS.map(item => <div className="qa" key={item.id}>
+      <button aria-expanded={active === item.id} aria-controls={'answer-' + item.id} onClick={() => setActive(active === item.id ? '' : item.id)}>
+        {item.question}{active === item.id ? <Minus/> : <Plus/>}
+      </button>
+      <div id={'answer-' + item.id} hidden={active !== item.id}>
+        <p>{item.answer}</p>
+        <div className="actions">
+          <button className="link" onClick={() => open({kind:'enquire',message:item.question})}>Ask our team <ArrowUpRight/></button>
+          {item.showBookingLink && <button className="link" onClick={() => open({kind:'booking'})}>Booking <ArrowUpRight/></button>}
+        </div>
+      </div>
+    </div>)}</div>
+  </section>
+}
+
+export function Invitation({open}: {open:OpenForm}){
+  return <section className="invitation dark" id="invitation">
+    <div className="frame"><Picture src={FACADE} alt="Evening study of the Aarambika facade"/></div>
+    <div className="wrap"><h2>Have a date<br/><em>in mind?</em></h2>
+      <p>Share your preferred date and our team will call you.</p>
+      <Actions open={open}/>
+    </div>
+    <PhotoLabel src={FACADE}/>
+  </section>
+}

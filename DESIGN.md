@@ -18,7 +18,7 @@ Assumptions: the supplied imagery is concept imagery and the approved architectu
 ## Art direction
 
 - Palette: forest `#122B22`, deep forest `#06110C`, warm ivory `#F8F5EE`, sand `#DDD2BD`, champagne `#D6B676`, moss `#17382B`.
-- Type: Cormorant Garamond Variable for architectural display headlines and Manrope Variable for navigation, forms and metadata.
+- Type: Cormorant Garamond Variable for architectural display headlines and Poppins for readable body copy, navigation, forms and metadata.
 - Grid: wide 12-column editorial grid on desktop; image-forward split layouts; a 22px mobile gutter; one-pixel hairlines for the navigation rail and route chips.
 - Shape: square corners for a crafted architectural feel; circular only for the estate seal, marker orb and mobile menu trigger.
 - Motion: GSAP + ScrollTrigger + Lenis on one ticker. Scroll progress controls parallax, pinned spaces, horizontal celebration cards and the dining daylight-to-dusk blend. Reduced motion removes the scroll theatrics and keeps the HTML sequence fully accessible.

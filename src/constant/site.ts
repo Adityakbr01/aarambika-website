@@ -80,18 +80,6 @@ export const NAV_LINKS = [
   { label: 'Location', href: '#location' },
 ] as const
 
-export const CHAPTER_RAIL = [
-  { id: 'top', number: '01', label: 'Arrival' },
-  { id: 'entrances', number: '02', label: 'Entrances' },
-  { id: 'venue', number: '03', label: 'Venue' },
-  { id: 'spaces', number: '04', label: 'Spaces' },
-  { id: 'details', number: '05', label: 'Details' },
-  { id: 'celebrations', number: '06', label: 'Celebrations' },
-  { id: 'dining', number: '07', label: 'Dining' },
-  { id: 'facilities', number: '08', label: 'Facilities' },
-  { id: 'invitation', number: '09', label: 'Invitation' },
-] as const
-
 export const AREAS: SpaceArea[] = [
   {
     id: 'grand-hall',
@@ -123,7 +111,7 @@ export const AREAS: SpaceArea[] = [
     id: 'pergola',
     name: 'Pergola / Gazebo Seating Area',
     publicNote: 'Up to 15 guests. Available as an optional request.',
-    standalone: true,
+    standalone: false,
   },
 ]
 
@@ -203,9 +191,9 @@ export const EVENTS: EventOption[] = [
     id: 'wedding-reception-multi',
     label: 'Wedding & Reception',
     dateMode: 'multi',
-    blurb: 'Two unhurried days moving from morning rituals in the hall to twilight dining outdoors.',
-    image: '/images/dining-dusk.jpg',
-    imageAlt: 'Concept visual of Aarambika exterior illuminated softly at dusk.',
+    blurb: 'Morning rituals in the hall and an evening reception on a second day.',
+    image: '/images/ref-dining.jpeg#night',
+    imageAlt: 'Evening render of the dining pavilion.',
   },
   {
     id: 'engagement',
@@ -219,9 +207,9 @@ export const EVENTS: EventOption[] = [
     id: 'birthday',
     label: 'Birthday Celebration',
     dateMode: 'single',
-    blurb: 'Milestone dinners hosted beneath thatched eaves, warm amber lighting and calm greenery.',
-    image: '/images/dining-dusk.jpg',
-    imageAlt: 'Concept visual of the open-air dining pavilion glowing at twilight.',
+    blurb: 'A birthday lunch with family in the shade of the garden pergola.',
+    image: '/images/pergola-detail.jpg',
+    imageAlt: 'A sheltered garden gathering.',
   },
   {
     id: 'corporate',
@@ -264,103 +252,36 @@ export const FACILITIES: FacilityMarker[] = [
   },
 ]
 
-export const GALLERY_ITEMS: GalleryItem[] = [
-  {
-    id: 'g-hero-sunrise',
-    src: '/images/hero-sunrise.jpg',
-    category: 'Architecture',
-    title: 'Sunrise Elevation',
-    caption: 'Pitched shingled roof, arched bronze windows and sandstone columns at first light.',
-    alt: 'Concept visual of Aarambika convention hall exterior at sunrise.',
-  },
-  {
-    id: 'g-hero-dusk',
-    src: '/images/dining-dusk.jpg',
-    category: 'Architecture',
-    title: 'Evening Illumination',
-    caption: 'The same architectural elevation gently transformed by warm dusk lighting.',
-    alt: 'Concept visual of Aarambika convention hall illuminated at dusk.',
-  },
-  {
-    id: 'g-gate',
-    src: '/images/arrival-gate.jpg',
-    category: 'Architecture',
-    title: 'Balinese Arrival Gate',
-    caption: 'Carved teak double doors framed by sandstone pillars and amber wall lanterns.',
-    alt: 'Concept visual of the Balinese-inspired arrival gate at dusk.',
-  },
-  {
-    id: 'g-hall',
-    src: '/images/hall-interior.jpg',
-    category: 'Spaces',
-    title: 'Grand Convention Hall',
-    caption: 'Vaulted 30-foot timber ceiling opening onto tropical planting through tall arched windows.',
-    alt: 'Concept visual of the soaring Grand Convention Hall interior.',
-  },
-  {
-    id: 'g-rooftop',
-    src: '/images/rooftop-garden.jpg',
-    category: 'Spaces',
-    title: 'Rooftop Garden Terrace',
-    caption: 'Open-air celebration terrace ringed by lush planters and warm limestone paving.',
-    alt: 'Concept visual of the open-air rooftop garden terrace at golden hour.',
-  },
-  {
-    id: 'g-overview',
-    src: '/images/site-overview.jpg',
-    category: 'Architecture',
-    title: 'Estate Overview',
-    caption: 'Indicative concept layout bringing hall, terrace, dining pavilion and water courts together.',
-    alt: 'Concept visual showing an elevated overview of the Bali-inspired estate.',
-  },
-  {
-    id: 'g-sanctuary',
-    src: '/images/garden-sanctuary.jpg',
-    category: 'Gardens',
-    title: 'Courtyard Water Sanctuary',
-    caption: 'Tiered volcanic stone fountain spilling gently into a calm slate reflection pool.',
-    alt: 'Concept visual of the carved stone courtyard fountain and reflection pool.',
-  },
-  {
-    id: 'g-pergola',
-    src: '/images/pergola-detail.jpg',
-    category: 'Gardens',
-    title: 'Garden Pergola',
-    caption: 'An intimate shaded corner for 15 framed by flowering vines, stone and bonsai.',
-    alt: 'Concept visual of the carved teak garden pergola surrounded by tropical flowers.',
-  },
-  {
-    id: 'g-dining-day',
-    src: '/images/dining-day.jpg',
-    category: 'Dining',
-    title: 'Dining Pavilion — Day',
-    caption: 'Thatched open-air dining edge paired with an enclosed vegetarian kitchen.',
-    alt: 'Concept visual of the thatched dining pavilion in soft morning daylight.',
-  },
-  {
-    id: 'g-dining-dusk',
-    src: '/images/dining-dusk.jpg',
-    category: 'Dining',
-    title: 'Dining Pavilion — Dusk',
-    caption: 'The same dining terrace bathed in warm amber light after sunset.',
-    alt: 'Concept visual of the thatched dining pavilion illuminated at twilight.',
-  },
-  {
-    id: 'g-wedding',
-    src: '/images/celebration-wedding.jpg',
-    category: 'Celebrations',
-    title: 'Morning Vows',
-    caption: 'Draft wedding ceremony styling with teak mandap, jasmine and warm brass lamps.',
-    alt: 'Concept visual of a wedding ceremony setup inside the sunlit convention hall.',
-  },
-  {
-    id: 'g-reception',
-    src: '/images/celebration-reception.jpg',
-    category: 'Celebrations',
-    title: 'Twilight Reception',
-    caption: 'Long teak tables, ivory linens and warm canopy lighting for evening celebrations.',
-    alt: 'Concept visual of an evening reception lit by warm canopy string lights.',
-  },
+export const FACADE = '/images/ref-facade.jpeg'
+export const GATE = '/images/ref-gate.jpeg'
+export const DAY = '/images/ref-dining.jpeg#day'
+export const NIGHT = '/images/ref-dining.jpeg#night'
+export const FOUNTAIN = '/images/ref-fountain.jpeg'
+export const HALL = '/images/hall-interior.jpg'
+export const ROOF = '/images/rooftop-garden.jpg'
+export const OVERVIEW = '/images/site-overview.jpg'
+
+function photo(id: string, src: string, category: GalleryItem['category'], title: string, caption: string): GalleryItem {
+  return { id, src, category, title, caption, alt: title + '. ' + caption }
+}
+
+export const GALLERY_ITEMS = [
+  photo('facade', FACADE, 'Architecture', 'The facade', 'Arched windows and a pitched roof frame the main entrance.'),
+  photo('fountain', FOUNTAIN, 'Gardens', 'Water court', 'A carved stone fountain at the edge of a garden path.'),
+  photo('hall', HALL, 'Spaces', 'Grand Convention Hall', 'Daylight across the vaulted timber ceiling.'),
+  photo('gate', GATE, 'Architecture', 'Arrival gate', 'A pair of carved doors at dusk.'),
+  photo('rooftop', ROOF, 'Spaces', 'Rooftop garden', 'An open terrace surrounded by planting.'),
+  photo('dusk', NIGHT, 'Dining', 'Dining at dusk', 'Lantern light at the pavilion.'),
+  photo('day', DAY, 'Dining', 'Daytime dining', 'An open-air setting beside the service counter.'),
+  photo('path', '/images/ref-path.jpeg', 'Gardens', 'The garden path', 'Stepping stones through tropical foliage.'),
+  photo('well', '/images/ref-well.jpeg', 'Gardens', 'Garden well', 'A stone well beneath flowering vines.'),
+  photo('sculpture', '/images/ref-sculpture.jpeg', 'Gardens', 'Stone and water', 'A sculptural waterfall surrounded by ferns.'),
+  photo('pergola', '/images/pergola-detail.jpg', 'Gardens', 'Garden pergola', 'A shaded corner for up to 15 guests.'),
+  photo('wedding', '/images/celebration-wedding.jpg', 'Celebrations', 'Morning vows', 'A floral wedding setting under the timber ceiling.'),
+  photo('reception', '/images/celebration-reception.jpg', 'Celebrations', 'Twilight reception', 'Long tables beneath festoon lights.'),
+  photo('corporate', '/images/celebration-corporate.jpg', 'Celebrations', 'Corporate gathering', 'A daytime meeting with a garden outlook.'),
+  photo('overview', OVERVIEW, 'Architecture', 'The grounds', 'An illustrative overview of the hall and garden.'),
+  photo('material', '/images/provided-terracotta-weaver.jpg', 'Architecture', 'Timber and terracotta', 'Design reference from Rumahuni Permata Pilar, architect Henny Permatasari.'),
 ]
 
 export const GALLERY_CATEGORIES = [
