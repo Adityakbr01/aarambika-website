@@ -189,7 +189,7 @@
 }
 
 .section {
-  padding-block: clamp(72px, 10vw, 136px);
+  padding-block: clamp(72px, 2vw, 136px);
 }
 
 .split {

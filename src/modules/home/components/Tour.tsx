@@ -86,9 +86,9 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
       {scene && <button className="garden-flight" aria-label="Release birds in the garden"
         onClick={event => {
           const box = event.currentTarget.getBoundingClientRect()
-          const x = event.detail ? 2*(event.clientX-box.left)/box.width-1 : -.25
-          const y = event.detail ? 1-2*(event.clientY-box.top)/box.height : 0
-          scene.release(x,y)
+          const x = event.detail ? 2 * (event.clientX - box.left) / box.width - 1 : -.25
+          const y = event.detail ? 1 - 2 * (event.clientY - box.top) / box.height : 0
+          scene.release(x, y)
           if (sound && flutterSound.current) {
             const clip = flutterSound.current
             clip.currentTime = 0
@@ -121,7 +121,7 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
       <audio ref={flutterSound} src="/audio/wings.mp3" preload={sound ? 'auto' : 'none'} />
       <button className="garden-sound" aria-label="Garden sound" aria-pressed={sound}
         onClick={() => setSound(value => !value)}>
-        {sound ? <Volume2 size={17}/> : <VolumeX size={17}/>}
+        {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
         Sound {sound ? 'on' : 'off'}
       </button>
 
@@ -145,12 +145,12 @@ export function Entrances({ open }: { open: OpenForm }) {
 }
 
 export function Facts() {
-  return <section id="venue" className="facts wrap">
-    <h2>Plan your day<br /><em>at a glance.</em></h2>
+  return <section id="venue" className="facts wrap px-0!">
+    <h2 className='text-nowrap'>Plan your day<em> at a glance.</em></h2>
     <a href="/spaces/hall"><strong>30 ft</strong>Vaulted ceiling</a>
     <a href="/amenities#green-rooms"><strong>Two</strong>Private green rooms</a>
-    <a href="/amenities#parking"><strong>On site</strong>Guest parking</a>
-    <a className="link" href="/amenities">View amenities <ArrowUpRight /></a>
+    <a href="/amenities#parking"><strong className='text-nowrap'>On site</strong>Guest parking</a>
+
   </section>
 }
 
