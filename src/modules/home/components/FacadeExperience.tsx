@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { damp2 } from 'maath/easing'
+import type { SceneProps } from './CinematicHome'
 import { gardenBirds } from './gardenBirds'
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
@@ -124,7 +125,7 @@ void main() {
 }
 `
 
-export function FacadeExperience() {
+export function FacadeExperience({ onReady }: SceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const section = useRef<HTMLElement>(null)
   const guiRef = useRef<GUI | null>(null)
@@ -140,13 +141,7 @@ export function FacadeExperience() {
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2200)
   }
 
-  // Toggle panel visibility cleanly whenever panelOpen changes
-  useEffect(() => {
-    const gui = guiRef.current
-    if (!gui) return
-    if (panelOpen) gui.show()
-    else gui.hide()
-  }, [panelOpen])
+  useEffect(() => { if (failed) onReady?.(null) }, [failed, onReady])
 
   useEffect(() => {
     const el = host.current
@@ -175,7 +170,7 @@ export function FacadeExperience() {
     renderer.shadowMap.enabled = cfg.shadows
     renderer.shadowMap.type = THREE.PCFShadowMap
     renderer.domElement.style.opacity = '0'
-    renderer.domElement.style.transition = 'opacity 0.6s ease'
+    let presented = false
     el.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
@@ -430,6 +425,7 @@ export function FacadeExperience() {
     let autoStart = performance.now()
     const draco = new DRACOLoader()
     draco.setDecoderPath('/draco/')
+    draco.preload()
     const gltfLoader = new GLTFLoader()
     gltfLoader.setDRACOLoader(draco)
     gltfLoader.load(
@@ -471,10 +467,13 @@ export function FacadeExperience() {
           swing = porchLanterns(model)
           scene.add(model)
           autoStart = performance.now()
-          renderer.domElement.style.opacity = '1'
         }
       },
-      undefined,
+      event => {
+        if (!disposed && event.total) {
+          stage.parentElement?.style.setProperty('--download', String(event.loaded / event.total))
+        }
+      },
       () => {
         if (!disposed) setFailed(true)
       },
@@ -483,7 +482,7 @@ export function FacadeExperience() {
     // ==================== Build lil-gui Studio Controller ====================
     const gui = new GUI({ title: 'Facade 3D Environment' })
     guiRef.current = gui
-    if (!panelOpen) gui.hide()
+    gui.hide()
 
     const saveActions = {
       autoSave: true,
@@ -725,7 +724,7 @@ export function FacadeExperience() {
       skyUniforms.uSunDir.value.copy(sun.position).normalize()
       if (!reduced) {
         windTime.value = (now - windStart) / 1000
-        fly(Math.min(elapsed,.2))
+        fly.update(Math.min(elapsed,.2))
       }
       // Once the sun settles, reuse the shadow atlas for the static architecture.
       sun.shadow.autoUpdate = !hero || p !== lastSun
@@ -733,6 +732,12 @@ export function FacadeExperience() {
       if (!reduced) swing?.(delta, windTime.value, gaze.x)
       if (composer) composer.render(delta)
       else renderer.render(scene, camera)
+      if (!presented) {
+        presented = true
+        renderer.domElement.style.opacity = '1'
+        autoStart = performance.now()
+        onReady?.({ release: (x,y) => fly.release(camera,x,y) })
+      }
     }
     draw(performance.now())
 
@@ -776,8 +781,15 @@ export function FacadeExperience() {
       renderer.dispose()
       renderer.domElement.remove()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [onReady])
+
+  // Toggle panel visibility cleanly whenever panelOpen changes
+  useEffect(() => {
+    const gui = guiRef.current
+    if (!gui) return
+    if (panelOpen) gui.show()
+    else gui.hide()
+  }, [panelOpen, onReady])
 
   return (
     <section
@@ -794,7 +806,7 @@ export function FacadeExperience() {
           inset: 0,
           pointerEvents: orbitActive ? 'auto' : 'none',
           cursor: orbitActive ? 'grab' : 'default',
-          background: failed ? "url('/images/ref-facade.jpeg') center / cover" : "url('/images/hero-sunrise.jpg') center / cover",
+          background: failed ? "url('/images/hero-sunrise.jpg') center / cover" : 'transparent',
         }}
       />
 

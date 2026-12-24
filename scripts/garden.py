@@ -64,7 +64,7 @@ def coconut(name, height, reach, rng):
 
 def plant_garden(out,parent):
     rng=random.Random(278)
-    for size,locations in [(8,[(-14.6,4,.82),(-12.1,9,.69),(-20,13,1.1),(20,-10,1.1),(26,-6,.93),(17,2,1.1),(28,13,1.3)]),
+    for size,locations in [(8,[(-14.6,4,.82),(-12.1,9,.69),(-20,13,1.1),(-16,12,1.08),(-10.6,11,.78),(19,-7,1.08),(27,-14,1.23),(25,-3,1.14),(20,-10,1.1),(26,-6,.93),(17,2,1.1),(28,13,1.3)]),
                            (.53,[(-8,-10.8,1.12),(-4.1,-10.8,1),(4.1,-10.8,.96),(9,-10.8,1),(-16,-12,1.5),(5,-13.6,.86)])]:
         palm=coconut('Coconut palm' if size>1 else 'Cycad',size,3 if size>1 else 1.1,rng)
         for x,y,scale in locations:
@@ -113,7 +113,7 @@ def plant_garden(out,parent):
         for obj in imported: bpy.data.objects.remove(obj,do_unlink=True)
 
     plant('anthurium_botany_01',[4],[(s*x,-10.7,.57,h) for s in (-1,1) for x,h in [(5.6,1.55),(8.8,1.15)]])
-    plant('pachira_aquatica_01',[1,5],[(-10.7,-10.6,.05,2.3),(11,-8.5,.05,2.55),(-17,-9,0,3.1)])
+    plant('pachira_aquatica_01',[1,5],[(-10.7,-10.6,.05,2.3),(11,-8.5,.05,2.55),(-17,-9,0,3.1),(-17,-6,0,3.75),(12,-10,0,2.98),(12,-12,0,2.65)])
     plant('searsia_lucida',[6],[(-13,0,0,3.2),(12,-7,0,3.3),(16,-9,0,3),(-18,-6,0,3.5),(-15,-2,0,3.25),(-13,-1,0,3.85),(14,-11,0,3.6),(14,-13,0,2.8)])
     for i,asset in enumerate(['shrub_02','shrub_03']):
         plant(asset,[2],[(s*(12+rng.random()*5),-6+i*2-j*1.46,0,rng.uniform(1.15,2.1))
@@ -128,4 +128,9 @@ def plant_garden(out,parent):
                 x=4.4+i*.645+rng.uniform(-.3,.3)
                 beds.append((x*s,-14.05+rng.uniform(-.25,.5),.11,rng.uniform(.19,.42)))
             beds.append((s*(4+i*.7),-11.36,.56,rng.uniform(.29,.52)))
+            beds.extend([(s*(4.38+i*.61),-13.1,.1,rng.uniform(.36,.6)),
+                         (s*(4.1+i*.68),-10.25,.57,rng.uniform(.48,.88))])
+            if asset in ('flower_empodium','periwinkle_plant','flower_gazania','shrub_sorrel_01'):
+                beds.append((s*3.53+rng.uniform(-.13,.13),-9.46,.7+.32*1.58,rng.uniform(.27,.45)))
+                beds.append((s*10.75+rng.uniform(-.2,.2),-10.17,.06+.54*1.58,rng.uniform(.48,.78)))
         plant(asset,[index],beds)

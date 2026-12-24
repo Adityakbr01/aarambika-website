@@ -6,6 +6,9 @@ import { requests } from './server/requests'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Keep the dev server independent of ad-hoc Vite SSR and test caches.
+  cacheDir: 'node_modules/.vite-aarambika',
+  optimizeDeps: { include: ['react-dom', 'react-dom/client'] },
   plugins: [react(), tailwindcss(), babel({ presets: [reactCompilerPreset()] }), {
     name: 'aarambika-requests',
     configureServer(server) { server.middlewares.use(requests) },

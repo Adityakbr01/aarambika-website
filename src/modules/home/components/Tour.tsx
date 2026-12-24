@@ -1,9 +1,11 @@
-import { Facade } from './CinematicHome'
+import { Facade, type GardenScene } from './CinematicHome'
 import { animate } from 'animejs'
 import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, Check, Minus, Plus, Sun, Moon } from 'lucide-react'
+import { Volume2, VolumeX, ArrowDownRight, ArrowUpRight, Check, Minus, Plus, Sun, Moon } from 'lucide-react'
 import { DAY, ENTRANCES, FACADE, FACILITIES, FAQS, FOUNTAIN, GATE, NIGHT, OVERVIEW, SITE_META } from '../../../constant/site'
+import { preload } from 'react-dom'
+import { GardenReveal } from './GardenReveal'
 import { Picture, PhotoLabel } from './Views'
 import type { OpenForm } from './RequestForm'
 
@@ -15,8 +17,59 @@ export function Actions({ open, areaId }: { open: OpenForm; areaId?: string }) {
 }
 
 export function Hero() {
-  const wings = useRef<SVGGElement>(null)
   const { reducedMotion } = useMotionPrefs()
+  return <GardenStage key={String(reducedMotion)} reducedMotion={reducedMotion} />
+}
+
+function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
+  const wings = useRef<SVGGElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const tour = useRef<HTMLAnchorElement>(null)
+  const ambience = useRef<HTMLAudioElement>(null)
+  const flutterSound = useRef<HTMLAudioElement>(null)
+  const [sound, setSound] = useState(false)
+  const [scene, setScene] = useState<GardenScene | null | undefined>(reducedMotion ? null : undefined)
+  const loading = scene === undefined
+  if (loading) preload('/models/aarambika-concept.glb', { as: 'fetch', crossOrigin: 'anonymous' })
+
+  useEffect(() => {
+    if (!loading) return
+    const timer = window.setTimeout(() => setScene(null), 30000)
+    return () => window.clearTimeout(timer)
+  }, [loading])
+
+  useEffect(() => {
+    const garden = ambience.current!
+    const birds = flutterSound.current!
+    garden.volume = .45
+    birds.volume = .65
+    if (!sound) return
+    let inView = true
+    const sync = () => {
+      if (document.hidden || !inView || document.querySelector('dialog[open]')) {
+        garden.pause()
+        birds.pause()
+      } else {
+        garden.play().catch(error => { if (error.name !== 'AbortError') setSound(false) })
+      }
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting
+      sync()
+    })
+    observer.observe(stage.current!)
+    const dialog = new MutationObserver(sync)
+    dialog.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] })
+    document.addEventListener('visibilitychange', sync)
+    sync()
+    return () => {
+      observer.disconnect()
+      dialog.disconnect()
+      document.removeEventListener('visibilitychange', sync)
+      garden.pause()
+      birds.pause()
+    }
+  }, [sound])
   useEffect(() => {
     if (reducedMotion || !wings.current) return
     const flutter = animate(wings.current, {
@@ -26,15 +79,29 @@ export function Hero() {
   }, [reducedMotion])
 
   return <section className="hero dark" id="top">
-    <div className="hero-stage">
-      <div className="hero-scene">{!reducedMotion && <Facade />}</div>
+    <div ref={stage} className="hero-stage" data-loading={loading}>
+      <div className={scene === null ? 'hero-scene garden-still' : 'hero-scene'}>
+        {scene !== null && <Facade onReady={setScene} />}
+      </div>
+      {scene && <button className="garden-flight" aria-label="Release birds in the garden"
+        onClick={event => {
+          const box = event.currentTarget.getBoundingClientRect()
+          const x = event.detail ? 2*(event.clientX-box.left)/box.width-1 : -.25
+          const y = event.detail ? 1-2*(event.clientY-box.top)/box.height : 0
+          scene.release(x,y)
+          if (sound && flutterSound.current) {
+            const clip = flutterSound.current
+            clip.currentTime = 0
+            clip.play().catch(() => { /* Bird flight works even when playback is blocked. */ })
+          }
+        }}><span>Release birds</span></button>}
       <div className="hero-shade" />
       <div className="hero-content">
 
         <h1>Where nature<br /><em>celebrates with you.</em></h1>
         <p className="intro">Convention hall &amp; rooftop garden</p>
       </div>
-      <a className="tour-link" href="#entrances">
+      <a ref={tour} className="tour-link" href="#entrances" inert={loading}>
         <svg viewBox="-32 -24 64 48" width="58" aria-hidden="true">
           <g ref={wings}>
             {[1, -1].map(side => <g key={side} transform={`scale(${side} 1)`}>
@@ -46,6 +113,17 @@ export function Hero() {
         </svg>
         Explore the venue <ArrowDownRight size={18} />
       </a>
+      {!reducedMotion && <GardenReveal loading={loading} skip={() => {
+        setScene(null)
+        requestAnimationFrame(() => tour.current?.focus({ preventScroll: true }))
+      }} />}
+      <audio ref={ambience} src="/audio/garden-loop.mp3" loop preload="none" />
+      <audio ref={flutterSound} src="/audio/wings.mp3" preload={sound ? 'auto' : 'none'} />
+      <button className="garden-sound" aria-label="Garden sound" aria-pressed={sound}
+        onClick={() => setSound(value => !value)}>
+        {sound ? <Volume2 size={17}/> : <VolumeX size={17}/>}
+        Sound {sound ? 'on' : 'off'}
+      </button>
 
     </div>
   </section>

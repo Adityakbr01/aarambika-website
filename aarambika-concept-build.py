@@ -339,10 +339,44 @@ for x,y,size in [(-16,4,.86),(-12,1,.89),(-19,-5,1.12),(-18,-10,.82),(12,-4,1.12
     place_tree(small_m,'Tree small',(x,y,TZ),size,random.random()*math.tau)
 for x,y in [(-14,28),(-6,26),(13,29),(30,18),(31,-5),(38,-13)]:
     place_tree(big_m,'Big tree',(x,y,TZ),.74,random.random()*math.tau)
+# Fill gaps behind the pavilion and along the east boundary without shading the doorway.
+for x,y,scale in [(-17,6,1.36),(-15,10,1.16),(-12,6,1.12),(-16,-3,.77),
+                  (12,0,1.18),(13,-6,1.1),(18,-13,1.26),(20,-15,1.18),(24,-10,1.13)]:
+    place_tree(island_m,'Courtyard tree',(x,y,TZ),scale,random.random()*math.tau)
 import sys
 sys.path.insert(0,str(out.parent/'scripts'))
 from garden import plant_garden
 plant_garden(out,trees_root)
+
+# Bronze louvred garden lights, outside the clear width of the steps.
+frost=mat('Honey glass',(.94,.68,.35),.34)
+bulb=frost.node_tree.nodes.get('Principled BSDF')
+bulb.inputs['Emission Color'].default_value=(1,.58,.18,1)
+bulb.inputs['Emission Strength'].default_value=1.7
+for side in (-1,1):
+    for x,y in [(3.94,-12.1),(4.05,-14.53),(10.67,-11.56)]:
+        x*=side
+        box('Path light plinth',(x,y,.155),(.34,.34,.25),stone)
+        box('Light stem',(x,y,.465),(.21,.21,.42),wood)
+        box('Diffuser',(x,y,.79),(.18,.18,.25),frost)
+        for z in (.657,.762,.875,.94):
+            box('Brass shade',(x,y,z),(.265,.265,.029),brass)
+        box('Lamp cap',(x,y,.97),(.31,.31,.05),wood)
+
+# Revolved terracotta jars and gilt rims at the veranda.
+clay=mat('Fired terracotta',(.37,.129,.055),.75)
+for x,y,z,r in [(-10.76,-10.15,.06,.54),(10.73,-10.18,.06,.55),(-3.53,-9.46,.7,.32),(3.53,-9.46,.7,.32)]:
+    profile=[(.56,0),(.62,.1),(.94,.79),(1,1.28),(.84,1.53),(.84,1.67),(.92,1.69),(.92,1.78),(.72,1.8),(.7,1.56)]
+    vs=[(x+r*w*math.cos(a*math.tau/24),y+r*w*math.sin(a*math.tau/24),z+r*h) for w,h in profile for a in range(24)]
+    fs=[(24*k+a,24*k+(a+1)%24,24*(k+1)+(a+1)%24,24*(k+1)+a) for k in range(len(profile)-1) for a in range(24)]
+    pot=mesh('Garden urn',vs,fs,clay)
+    pot.data.materials.append(brass)
+    for face in pot.data.polygons:
+        face.use_smooth=True
+        if face.index//24==6: face.material_index=1
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=.72*r,depth=.025,location=(x,y,z+1.58*r))
+    bpy.context.object.data.materials.append(soil)
+
 grass_tip=mat('Grass blades',(.14,.265,.045),.88)
 random.seed(64)
 verts=[]; faces=[]

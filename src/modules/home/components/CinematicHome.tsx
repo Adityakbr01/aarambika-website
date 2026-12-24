@@ -1,9 +1,19 @@
 import { lazy, Suspense, useEffect } from 'react'
 
-const Scene = lazy(() => import('./FacadeExperience').then(module => ({ default: module.FacadeExperience })))
+export type GardenScene = { release: (x: number, y: number) => void }
+export type SceneProps = { onReady?: (scene: GardenScene | null) => void }
 
-export function Facade() {
-  return <Suspense fallback={null}><Scene/></Suspense>
+function Still({ onReady }: SceneProps) {
+  useEffect(() => { onReady?.(null) }, [onReady])
+  return <div className="hero-scene garden-still" />
+}
+
+const Scene = lazy(() => import('./FacadeExperience')
+  .then(module => ({ default: module.FacadeExperience }))
+  .catch(() => ({ default: Still })))
+
+export function Facade(props: SceneProps) {
+  return <Suspense fallback={null}><Scene {...props}/></Suspense>
 }
 
 /** Full-screen, overlay-free cinematic landing: the 3D scene plays automatically on load. */
