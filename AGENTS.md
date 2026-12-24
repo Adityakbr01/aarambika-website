@@ -92,11 +92,12 @@ src/
   index.css                Tailwind v4 entry + shared style imports
   shared/
     App.tsx                Router + global chrome (Shell, ScrollManager, home-only route)
-    components/            Header, footer, mobile bar, brand/seal, Reveal, CtaBand
+    components/            Header, footer, mobile bar, brand/seal, Reveal, SiteReveal (opening
+                           arch-curtain reveal), CtaBand
     content/               site.ts (facts, events, areas, gallery, FAQs) + journey.ts (scenes)
     hooks/                 useSmoothScroll (Lenis + GSAP ticker), useMotionPrefs, usePageMeta
     lib/                   gsap.ts (single registration), scroll.ts (journey state + hash), utils.ts
-    styles/                base, chrome, journey, gallery-faq, pages
+    styles/                base, chrome, journey, gallery-faq, pages, reveal
   modules/
     home/                  pages/HomePage, components (Hero, JourneyPanel/Canvas/Visual, Steps,
                            CelebrationRail, AfterJourney, GalleryGrid + Lightbox, FaqAccordion),
@@ -124,9 +125,10 @@ a scope so tweens revert on unmount; use `gsap.matchMedia` for reduced motion; p
 
 ## Current state / known gaps
 
-- Current scope (home-only): pnpm dependency set, design system, single-canvas image-plane 3D journey, fallback stills, all home scenes, gallery lightbox and FAQ accordion (moved into `src/modules/home/components/`). All other page modules, the local API (`src/server/`), form validation/API client, `PageHero` and form stylesheets were removed on user request; the owner is building them.
+- **Current scope (updated 24 Dec 2026):** on owner request the site is stripped to only the opening `SiteReveal` animation (`src/shared/App.tsx` renders nothing else). The home page, every module, header/footer/mobile bar, content data, non-reveal stylesheets, local API and page imagery have been removed; the owner is rebuilding the site from scratch and will reuse the reveal component. `SiteReveal` targets `.site-header` and `.app-main` for the optional blur/scale pull when those elements exist.
 - **Awaiting client:** approved GLB/site plan, final logo/wordmark, verified addresses and map pins, phone/email/social/brochure/policy links, approved event list and date modes, final capacities and dining seats, approved FAQ answers, privacy policy sign-off, real photography/render set, production database/notification pipeline and hosting target.
 - The wordmark and favicon are provisional typographic marks created for this build.
+- The opening reveal (`SiteReveal` in `Shell`) is a fixed SVG overlay: a forest-deep curtain with an arch hole that opens at bottom-centre, echoes around it, then expands to the full viewport while `.site-header` and `.app-main` pull from blur/scale to sharp (desktop only). It locks scroll (`html.is-revealing` + Lenis stop), plays once per full page load, unmounts on completion and refreshes ScrollTrigger; it is skipped for `prefers-reduced-motion` and hash deep-links (`/#...`).
 - Home links to removed routes (`/booking`, `/enquire`, `/spaces/*`, `/gallery`, `/faq`, `/about`, `/contact`, `/privacy`) are kept as wiring targets; the router redirects unknown paths to `/` until those modules return.
 
 ## Definition of done before handoff
