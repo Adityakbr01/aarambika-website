@@ -153,7 +153,6 @@ export function SiteReveal() {
         </div>
       </div>
 
-      <div ref={auraRef} className="site-reveal__aura" />
 
       <div ref={stageRef} className="site-reveal__stage">
         <div className="site-reveal__words">

@@ -61,25 +61,6 @@ html.is-revealing body {
   right: clamp(20px, 4vw, 56px);
 }
 
-/* ---------- Aura ---------- */
-
-.site-reveal__aura {
-  position: absolute;
-  inset: 0;
-  width: min(92vw, 920px);
-  height: min(92vw, 920px);
-  margin: auto;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(201, 169, 110, 0.16) 0%,
-    rgba(46, 74, 59, 0.18) 34%,
-    rgba(7, 22, 15, 0) 68%
-  );
-  opacity: 0;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
 
 /* ---------- Greeting stage ---------- */
 

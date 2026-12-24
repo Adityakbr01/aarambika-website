@@ -18,7 +18,7 @@ If a request conflicts with the handoff PDF or with the content guardrails below
 ## Stack and commands
 
 - **Package manager:** pnpm only (Node 26, pnpm 12). Do not add npm/yarn lockfiles.
-- **App:** Vite 8 + React 19 + TypeScript + React Router 8 + Tailwind CSS v4 (utilities available; most bespoke styling lives in `src/shared/styles/` and is imported from `src/index.css`).
+- **App:** Vite 8 + React 19 + TypeScript + React Router 8 + Tailwind CSS v4 (**Tailwind-first for all CSS — see the strict styling rule below**).
 - **Motion / 3D:** GSAP + ScrollTrigger + `@gsap/react`, Lenis smooth scrolling, Three.js, `@react-three/fiber`, `@react-three/drei`.
 - **Icons / type:** `lucide-react`, self-hosted Cormorant Garamond and Manrope via `@fontsource-variable/*`.
 - **API:** None in the current home-only build. Booking/enquiry forms, server middleware, validation and inner-page modules were removed on request; the owner is rebuilding them.
@@ -29,6 +29,18 @@ pnpm build     # tsc -b && vite build
 pnpm preview   # Vite preview
 pnpm lint      # oxlint
 ```
+
+## Styling rule — Tailwind CSS v4 only (strict, non-negotiable)
+
+**Every piece of CSS written in this repo MUST use the Tailwind CSS v4 system.** Do not introduce a new `.css` file, plain CSS selector, BEM block or CSS module for any new component, section, page or animation. This rule overrides any earlier note in this file or in docs that describes separate stylesheet files (e.g. `src/shared/styles/*.css`, module-level `reveal.css`) — those files are legacy only and must not be extended.
+
+- **Write styles as Tailwind utilities** directly in JSX `className` (layout, spacing, type, colour, borders, radius, shadows, transitions, `group-*`, `peer-*`, `before:`/`after:`, `data-[...]:`, `aria-*:`, responsive `sm:/md:/lg:`, dark/state variants, arbitrary values like `w-[min(92vw,920px)]`). Compose repeated utility sets with a small React component or `cn()` helper rather than a CSS class.
+- **Tokens live in `@theme` inside `src/index.css`** (Tailwind v4 CSS-first config, no `tailwind.config.js`). Define brand tokens once there, e.g. `--color-forest: #122b22; --color-forest-deep: #07160f; --color-ivory: #f8f5ee; --color-champagne: #c9a96e; --color-champagne-soft: #e6d3ae; --color-terracotta: #b8734b; --font-display: …; --font-ui: …`, then use `bg-forest`, `text-champagne`, `font-display`, etc. Never hardcode hex colours in components; use the tokens.
+- **Allowed plain CSS only in these narrow exceptions**, and always inside `src/index.css` (never a separate file): Tailwind v4 entry `@import "tailwindcss";`, `@theme` tokens, `@keyframes` referenced via `animate-[...]`, `@custom-variant` / `@utility` definitions for reusable primitives, `@layer base` resets/element defaults, and third-party overrides that cannot be expressed as utilities (e.g. Lenis/GSAP classes). Anything else must be a utility.
+- **No inline `style={{ ... }}`** except genuinely dynamic runtime values computed in JS (GSAP-controlled transforms, measured sizes, progress percentages). Static visual values must not be inline styles.
+- **No new CSS files, no `<style>` tags, no styled-components/emotion, no raw CSS in components.** If an existing legacy CSS file already covers an element you are touching, migrate that element to Tailwind utilities as part of the change where practical instead of adding more CSS to the file.
+- **Motion styling** uses GSAP (see GSAP conventions) plus Tailwind `transition-*`/`duration-*`/`ease-*` utilities; do not add bespoke CSS transition blocks in stylesheets.
+- **Review check:** before finishing any UI task, confirm `git diff --name-only` shows no newly created `.css` files and that added styling is Tailwind utilities + `@theme` tokens in `src/index.css`.
 
 ## Non-negotiable content rules
 
@@ -117,6 +129,7 @@ a scope so tweens revert on unmount; use `gsap.matchMedia` for reduced motion; p
 
 ## Rules for edits
 
+- **CSS: Tailwind CSS v4 utilities only — never add a new `.css` file or plain CSS selectors; see “Styling rule — Tailwind CSS v4 only (strict)” above.** This is enforced for every new/modified UI.
 - Keep copy, capacities, events, areas and gallery metadata in `src/shared/content/*`; do not hardcode business facts across components.
 - Forms/server validators will be rebuilt by the owner; when they are, keep one shared validator for client and server. The server accepts/rejects; it never books inventory.
 - When events change, keep the home celebration rail and any future booking dropdown driven by the same `EVENTS` array.
