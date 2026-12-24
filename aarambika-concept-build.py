@@ -1,7 +1,7 @@
 ﻿import bpy, math, random
 from mathutils import Vector
 from pathlib import Path
-out = Path(r'D:\JOB_PROJECTS\aarambika-website\artifacts')
+out = Path(__file__).resolve().parent / 'artifacts'
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 def mat(n,c,r=0.8): m=bpy.data.materials.new(n); m.diffuse_color=(*c,1); m.use_nodes=True; p=m.node_tree.nodes.get('Principled BSDF'); p.inputs['Base Color'].default_value=(*c,1); p.inputs['Roughness'].default_value=r; return m
 def box(n,p,s,m): bpy.ops.mesh.primitive_cube_add(size=1,location=p); o=bpy.context.object; o.name=n; o.dimensions=s; bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); o.data.materials.append(m); return o
@@ -50,22 +50,33 @@ for x in (-9,-5.4,-1.8,1.8,5.4,9): box('Facade pier',(x,-6.6,3.1),(0.55,0.45,4.8
 for x in (-7.2,-3.6,3.6,7.2): box('Window glass',(x,-6.64,2.9),(2.65,0.12,4.1),glass); box('Window sill',(x,-6.83,0.87),(2.8,0.35,0.18),stone); box('Window mullion',(x,-6.75,2.9),(0.08,0.12,4.1),wood); box('Window rail',(x,-6.76,2.6),(2.65,0.12,0.08),wood)
 box('Facade lintel',(0,-6.6,5.35),(19,0.5,0.35),stone)
 mesh('Gable front',[(-9.5,-6.62,5.5),(9.5,-6.62,5.5),(0,-6.62,10.25)],[(0,1,2)],plaster)
-mesh('Gable glazing',[(-5.4,-6.67,5.8),(5.4,-6.67,5.8),(0,-6.67,9.6)],[(0,1,2)],glass)
-for x in (-4,-2,0,2,4): box('Gable mullion',(x,-6.72,5.8+(3.8*(1-abs(x)/5.4))/2),(0.07,0.1,3.8*(1-abs(x)/5.4)),wood)
-box('Gable rail',(0,-6.72,7.2),(6.7,0.1,0.07),wood)
-mesh('Main roof',[(-10.2,-7.2,5.5),(0,-7.2,10.6),(10.2,-7.2,5.5),(-10.2,7.2,5.5),(0,7.2,10.6),(10.2,7.2,5.5)],[(0,1,4,3),(1,2,5,4)],roof)
+# The clerestory has straight sides below the slopes.
+mesh('Gable glazing',[(-4.6,-6.67,5.6),(4.6,-6.67,5.6),(4.6,-6.67,7.23),(0,-6.67,9.53),(-4.6,-6.67,7.23)],[(0,1,2,3,4)],glass)
+for i in range(-3,4):
+    x=i*1.53
+    h=3.93-abs(x)*.5
+    box('Gable mullion',(x,-6.73,5.6+h/2),(.077,.12,h),wood)
+box('Gable rail',(0,-6.73,8.08),(5.84,.12,.063),wood)
+mesh('Main roof',[(-11.65,-6.81,4.7),(0,-7.2,10.6),(10.2,-7.2,5.5),(-11.65,13,4.7),(0,13,10.6),(10.2,13,5.5)],[(0,1,4,3),(1,2,5,4)],roof)
 box('Porch deck',(0,-8.15,0.35),(20.5,3.2,0.7),stone)
-for x in (-9,-4.5,4.5,9): box('Column base',(x,-9.35,0.9),(0.85,0.85,0.4),stone); box('Porch column',(x,-9.35,2.7),(0.42,0.42,3.3),plaster); box('Column capital',(x,-9.35,4.45),(0.85,0.85,0.3),stone)
+for x in (-9,-3,3,9): box('Column base',(x,-9.35,1.25),(0.85,0.85,1.15),stone); box('Porch column',(x,-9.35,2.7),(0.54,0.54,3.3),plaster); box('Column capital',(x,-9.35,4.45),(0.85,0.85,0.3),stone)
 box('Porch beam',(0,-9.35,4.63),(20.2,0.5,0.3),wood)
-mesh('Porch roof',[(-10.5,-10,4.8),(10.5,-10,4.8),(10.5,-6.4,5.8),(-10.5,-6.4,5.8)],[(0,1,2,3)],stone)
+mesh('Porch roof',[(-10.5,-10.5,4.8),(10.5,-10.5,4.8),(9.2,-6.4,6.49),(-9.2,-6.4,6.49)],[(0,1,2,3)],stone)
 for i in range(4): box('Entrance step',(0,-10.1-i*0.45,0.62-i*0.16),(5.4,0.48,0.14),stone)
 mesh('Gable back',[(-9.5,6.62,5.5),(9.5,6.62,5.5),(0,6.62,10.25)],[(0,2,1)],plaster)
 box('Hall ceiling',(0,0,5.45),(19,13,0.12),plaster)
-for i in range(1,12): box('Porch tile course',(0,-10+i*0.3,4.8+i/12),(21,0.035,0.03),wood)
-for x in (-7.2,-3.6,3.6,7.2): mesh('Arch surround',[(x+1.325*math.cos(math.pi*i/16),-6.79,z) for i in range(17) for z in (3.625+1.325*math.sin(math.pi*i/16),4.95)],[(2*i,2*i+1,2*i+3,2*i+2) for i in range(16)],plaster)
-for x in (-7.2,-3.6,3.6,7.2): mesh('Arch frame',[(x+r*math.cos(math.pi*i/16),-6.81,3.625+r*math.sin(math.pi*i/16)) for r in (1.25,1.33) for i in range(17)],[(i,i+17,i+18,i+1) for i in range(16)],wood)
-for i in range(1,17): [box('Main roof course',(x,0,10.62-abs(x)*0.5),(0.04,14.4,0.04),wood) for x in (-i*0.6,i*0.6)]
+
+for x in (-7.2,-3.6,3.6,7.2): mesh('Arch surround',[(x+1.325*math.cos(math.pi*i/16),-6.87,z) for i in range(17) for z in (3.55+.72*math.sin(math.pi*i/16),4.95)],[(2*i,2*i+1,2*i+3,2*i+2) for i in range(16)],plaster)
+for x in (-7.2,-3.6,3.6,7.2): mesh('Arch frame',[(x+r*math.cos(math.pi*i/16),-6.91,3.55+.54*r*math.sin(math.pi*i/16)) for r in (1.25,1.33) for i in range(17)],[(i,i+17,i+18,i+1) for i in range(16)],wood)
+
 for y in (-4,0,4): box('Side window',(-9.56,y,2.8),(0.08,2.4,3.8),glass); box('Side mullion',(-9.63,y,2.8),(0.1,0.08,3.8),wood)
+for y in (-4,0,4):
+    mesh('Side arch', [(-9.7,y+1.21*math.cos(math.pi*i/16),z) for i in range(17)
+        for z in (3.55+.7*math.sin(math.pi*i/16),4.75)],
+        [(2*i,2*i+1,2*i+3,2*i+2) for i in range(16)],plaster)
+    for sign in (-1,1):
+        box('Side frame',(-9.72,y+sign*1.2,2.21),(.13,.11,2.7),wood)
+    box('Side transom',(-9.7,y,2.32),(.14,2.45,.085),wood)
 box('Pavilion deck',(-13.5,-8.5,0.25),(4.7,4.4,0.5),stone)
 for x in (-15.3,-11.7): [box('Pavilion post',(x,y,1.9),(0.3,0.3,3.0),wood) for y in (-10,-7)]
 box('Pavilion beam',(-13.5,-8.5,3.4),(4.6,4.4,0.22),wood)
@@ -85,7 +96,7 @@ bronze=mat('Bronze glass',(0.29,0.21,0.16),0.3); gableglass=mat('Gable warm glaz
 glass.diffuse_color=(0.28,0.20,0.15,1); glass.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(0.28,0.20,0.15,1)
 bpy.data.objects['Gable glazing'].data.materials.clear(); bpy.data.objects['Gable glazing'].data.materials.append(gableglass)
 box('Eave fascia',(0,-10.83,4.82),(21.1,0.16,0.25),stone); box('Eave shadow',(0,-10.93,4.65),(21.1,0.06,0.08),wood)
-for x in (-9,-4.5,4.5,9): box('Column inset',(x,-9.58,2.75),(.22,.055,3.15),stone); box('Column collar',(x,-9.35,1.15),(.56,.56,.09),stone)
+for x in (-9,-3,3,9): box('Column inset',(x,-9.58,2.75),(.22,.055,2.9),stone); box('Column collar',(x,-9.35,1.84),(.9,.9,.09),stone)
 for x in (-7.2,-3.6,3.6,7.2): [box('Window bar',(x,-6.84,z),(2.55,.08,.06),wood) for z in (1.35,2.15,2.9)]
 for x in (-.69,.69): box('Entrance door',(x,-6.88,2.45),(1.27,.12,3.65),wood); box('Door glazing',(x,-6.96,2.95),(.98,.045,2.13),bronze)
 for x in (-.69,.69): [box('Door rail',(x,-7,z),(1.1,.06,.07),wood) for z in (1.95,2.6,3.3,4)]; box('Door pull',(x*.35,-7.04,2.3),(.05,.08,.45),brass)
@@ -95,14 +106,6 @@ for n in ('Eave fascia','Eave shadow'): bpy.data.objects[n].location.y+=.4
 asphalt=mat('Road',(0.12,0.13,0.13)); box('Road',(0,-18,0.03),(164,2,0.16),asphalt); box('Curb',(0,-16.9,0.11),(164,.25,.32),stone)
 box('Sign plinth',(-12,-15.6,.65),(3.3,.65,1.3),stone); box('Sign inset',(-12,-15.96,.72),(2.8,.08,.75),wood)
 bpy.ops.object.text_add(location=(-12,-16.02,.65)); t=bpy.context.object; t.data.body='AARAMBIKA'; t.data.align_x='CENTER'; t.data.size=.24; t.rotation_euler[0]=math.pi/2; t.data.materials.append(plaster); bpy.ops.object.convert(target='MESH')
-# Red brick finish on entrance doors and windows (Poly Haven red_brick_floor, CC0; maps pre-sized in artifacts/textures/red-brick)
-tile=1.25
-brick=bpy.data.materials.new('Red brick'); brick.use_nodes=True
-nt=brick.node_tree; pb=nt.nodes.get('Principled BSDF')
-dt=nt.nodes.new('ShaderNodeTexImage'); dt.image=bimg('brick_diff_1k.jpg','sRGB'); nt.links.new(dt.outputs['Color'],pb.inputs['Base Color'])
-rt=nt.nodes.new('ShaderNodeTexImage'); rt.image=bimg('brick_rough_512.jpg','Non-Color'); nt.links.new(rt.outputs['Color'],pb.inputs['Roughness'])
-ntx=nt.nodes.new('ShaderNodeTexImage'); ntx.image=bimg('brick_nor_512.jpg','Non-Color')
-nmap=nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(ntx.outputs['Color'],nmap.inputs['Color']); nt.links.new(nmap.outputs['Normal'],pb.inputs['Normal'])
 def box_uv(o,t):
     me=o.data
     if not me.uv_layers: me.uv_layers.new(name='UVMap')
@@ -112,12 +115,118 @@ def box_uv(o,t):
         for li in pg.loop_indices:
             v=mw@me.vertices[me.loops[li].vertex_index].co
             u,w=(v.y,v.z) if ax==0 else ((v.x,v.z) if ax==1 else (v.x,v.y))
+            if o.active_material == wood and o.dimensions.z > max(o.dimensions.x, o.dimensions.y):
+                u,w=w,u
             uv[li].uv=(u/t,w/t)
 bpy.context.view_layer.update()
-brick_names=('Entrance door','Door rail','Entry jamb','Entry arch','Window mullion','Window rail','Window bar','Window sill','Arch surround','Arch frame','Side mullion')
-for o in bpy.context.scene.objects:
-    if o.type=='MESH' and o.name.startswith(brick_names):
-        o.data.materials.clear(); o.data.materials.append(brick); box_uv(o,tile)
+# Poly Haven 1K maps, packed into the GLB. Keep the normal maps in OpenGL space.
+def finish(material, asset):
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    shader = nodes.get('Principled BSDF')
+    for suffix, socket in [('Diffuse','Base Color'), ('Rough','Roughness'), ('nor_gl','Normal')]:
+        texture = nodes.new('ShaderNodeTexImage')
+        texture.image = bimg(f'{asset}-{suffix}.jpg', 'sRGB' if suffix=='Diffuse' else 'Non-Color', out/'textures'/'finish')
+        # The glTF exporter packs roughness into a lossless RGB channel.
+        if suffix == 'Rough' or asset == 'white_plaster_02':
+            texture.image.scale(512,512)
+            texture.image.pack()
+        output = texture.outputs['Color']
+        if socket == 'Normal':
+            normal = nodes.new('ShaderNodeNormalMap')
+            normal.inputs['Strength'].default_value = 0.65
+            link(output, normal.inputs['Color'])
+            output = normal.outputs['Normal']
+        link(output, shader.inputs[socket])
+
+finish(wood, 'wood_table_001')
+finish(roof, 'roof_slates_02')
+finish(plaster, 'white_plaster_02')
+brass.node_tree.nodes.get('Principled BSDF').inputs['Metallic'].default_value = .83
+for m in (glass, gableglass, bronze):
+    bs = m.node_tree.nodes.get('Principled BSDF')
+    bs.inputs['Base Color'].default_value = (.18,.24,.25,1)
+    bs.inputs['Metallic'].default_value = .84
+    bs.inputs['Roughness'].default_value = .095
+
+# Match the low shingled pavilion, plaster gable and pierced timber frieze.
+trim=mat('Sandstone trim',(.68,.47,.295))
+lattice=mat('Carved lattice',(.38,.215,.115))
+for o in list(bpy.context.scene.objects):
+    if o.name.startswith(('Porch roof','Pavilion roof')):
+        o.data.materials[0]=roof
+    if o.name.startswith(('Pavilion','Column inset','Porch column','Eave fascia')) and o.active_material!=roof:
+        o.data.materials[0]=trim
+    if o.name.startswith('Pavilion'):
+        o.location.z*=.705
+        o.scale.z*=.705
+    if o.name.startswith('Column inset'):
+        o.location.y=-9.64
+    if o.name.startswith('Window bar') and o.location.z<2: bpy.data.objects.remove(o,do_unlink=True)
+for side in (-1,1):
+    beam=box('Rake',(side*5.08,-7.22,8.04),(11.5,.22,.23),trim)
+    beam.rotation_euler.y=side*math.atan(.5)
+    beam=box('Glazing trim',(side*2.3,-6.74,8.38),(5.2,.12,.1),wood)
+    beam.rotation_euler.y=side*math.atan(.5)
+for x in (-7.2,-3.6,3.6,7.2):
+    for side in (-1,1):
+        box('Reveal',(x+side*1.31,-6.83,2.2),(.13,.25,2.7),wood)
+        box('Window stile',(x+side*.68,-6.8,2.48),(.05,.1,3.18),wood)
+for x in (-9,-3,3,9):
+    for side in (-1,1):
+        box('Column flute',(x+side*.225,-9.635,3.02),(.075,.09,2.32),stone)
+    box('Abacus',(x,-9.35,4.21),(.77,.74,.1),trim)
+for y in (-5,0,5):
+    box('Side pier',(-10.78,y,2.44),(.55,.55,4.88),trim)
+    box('Side capital',(-10.78,y,4.93),(.86,.86,.54),stone)
+box('Side eave',(-11.65,3.1,4.68),(.19,19.82,.18),trim)
+box('Porch soffit',(0,-8.55,4.74),(20.94,3.68,.14),wood)
+box('Architrave',(0,-9.84,4.61),(20.96,1.1,.15),trim)
+box('Garden wall',(17,-1,1.02),(.3,31,2.1),stone)
+box('Pavilion wall',(-15.8,1,.82),(10,.26,1.69),stone)
+for side in (-1,1):
+    mesh('Porch return',[(side*10.5,-10.5,4.8),(side*10.5,-6.4,4.8),(side*9.2,-6.4,6.49)],[(0,1,2)],roof)
+box('Lattice backing',(0,-9.5,4.36),(18.3,.1,.46),wood)
+box('Lattice rail',(0,-9.56,4.09),(18.7,.17,.075),trim)
+def trellis(x,y,z,w,h):
+    verts=[]; faces=[]
+    for side in (-1,1):
+        for i in range(int(w/.18)+1):
+            a=x-w/2+.18*i
+            k=len(verts)
+            for u,v in [(-.021,-1),(.021,-1),(.021,1),(-.021,1)]:
+                verts.append((a+u+v*side*h*.48,y,z+v*h*.5))
+            faces.append((k,k+1,k+2,k+3))
+    mesh('Diamond fretwork',verts,faces,lattice)
+trellis(0,-9.6,4.36,18,.48)
+trellis(-13.5,-10.22,2.17,3.58,.34)
+for x in (-15.3,-11.7):
+    for y in (-10,-7):
+        box('Pavilion foot',(x,y,.62),(.54,.54,.58),stone)
+for x in (-14.45,-13.5,-12.55):
+    box('Seat cushion',(x,-8.12,.76),(.9,1,.24),plaster)
+    box('Seat back',(x,-7.64,1.1),(.9,.16,.59),trim)
+    box('Seat support',(x,-8.12,.5),(.84,.84,.29),wood)
+
+# Apply edge highlights before joining, so door pivots and smooth normals survive export.
+bpy.context.view_layer.update()
+soft_edges=[]
+for o in list(bpy.context.scene.objects):
+    if o.type!='MESH': continue
+    m=o.active_material
+    if m in (wood,roof,plaster): box_uv(o, 2.8 if m==wood else 4.4 if m==roof else 3.4)
+    if m in (wood,stone,brass,plaster) and len(o.data.vertices)==8:
+        edge=o.modifiers.new('Soft edge','BEVEL')
+        edge.width=min(.024,min(o.dimensions)*.14)
+        edge.segments=2
+        edge.harden_normals=True
+        soft_edges.append(o)
+deps=bpy.context.evaluated_depsgraph_get()
+soft_meshes=[bpy.data.meshes.new_from_object(o.evaluated_get(deps)) for o in soft_edges]
+for o,me in zip(soft_edges,soft_meshes):
+    o.data=me
+    o.modifiers.clear()
+
 # Real ferns on the entrance planters (Poly Haven fern_02, CC0; maps pre-sized in artifacts/textures/fern)
 fdir=out/'textures'/'fern'
 fern=bpy.data.materials.new('Fern'); fern.use_nodes=True
@@ -160,6 +269,20 @@ paver_objs=[box('Courtyard paving',(-2.5,-14.05,0.015),(28.5,5.1,0.06),paver),bo
 ew=bpy.data.objects['Entry walk']; ew.data.materials.clear(); ew.data.materials.append(paver); paver_objs.append(ew)
 bpy.context.view_layer.update()
 for o in paver_objs: box_uv(o,2.4)
+# Staggered limestone veneer on the planter fronts and column plinths.
+stone_rng=random.Random(91)
+stones=[mat('Coursed stone '+str(i),c) for i,c in enumerate([
+    (.55,.36,.22),(.71,.52,.33),(.58,.43,.31),(.78,.65,.48),(.46,.31,.19)])]
+def veneer(cx,y,z,width,rows):
+    for row in range(rows):
+        x=cx-width/2
+        while x<cx+width/2-.03:
+            length=min(stone_rng.uniform(.29,.71),cx+width/2-x)
+            box('Stone slip',(x+length/2,y,z+row*.135+.067),(length-.012,stone_rng.uniform(.055,.095),.127),stone_rng.choice(stones))
+            x+=length
+for x in (-7,7): veneer(x,-11.73,.03,6.8,4)
+for x in (-9,-3,3,9): veneer(x,-9.78,.72,.85,8)
+
 # Front stone-edged planting beds with real tropical plants (Calathea orbifolia, Poly Haven, CC0)
 soil=mat('Garden soil',(0.085,0.06,0.04),0.95)
 trees_root=bpy.data.objects.new('Trees',None); bpy.context.collection.objects.link(trees_root)
@@ -176,7 +299,7 @@ for s in (-1,1):
     box('Bed soil',(cx,cy,0.03),(6.0,1.7,0.16),soil)
 random.seed(23)
 for s in (-1,1):
-    for i in range(26):
+    for i in range(11):
         o=bpy.data.objects.new('Tropical plant',random.choice(cal_meshes)); bpy.context.collection.objects.link(o)
         sc=random.uniform(1.9,3.1)
         o.location=(s*7.25+random.uniform(-2.8,2.8),-13.6+random.uniform(-0.68,0.68),0.11)
@@ -189,17 +312,55 @@ def place_tree(mesh_data,name,loc,sc,yaw):
 island_m=load_meshes('island_tree_02.blend','Island tree')[0]
 small_m=load_meshes('tree_small_02.blend','Tree small')[0]
 big_m=load_meshes('other_tree.blend','Big tree')[0]
-print('TREE_MESHES',[(m.name,len(m.polygons)) for m in (island_m,small_m,big_m)])
+# Reduce each shared canopy once. Repeating full-resolution leaves across the
+# horizon would put more than four million triangles into every shadow pass.
+def simplify_canopy(data,ratio):
+    obj=bpy.data.objects.new('Garden LOD',data)
+    bpy.context.collection.objects.link(obj)
+    modifier=obj.modifiers.new('Distant branches','DECIMATE')
+    modifier.ratio=ratio
+    reduced=bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(obj,do_unlink=True)
+    return reduced
+island_m=simplify_canopy(island_m,.38)
+small_m=simplify_canopy(small_m,.56)
+big_m=simplify_canopy(big_m,.35)
 TZ=-0.05
-for (x,y,sc,yaw) in ((-14.2,-2.0,1.9,0.4),(12.8,-2.5,2.0,2.1),(-9.0,11.0,1.9,4.0),(9.5,11.5,1.8,1.2),(-20.0,-12.5,1.75,3.0),(18.0,-10.0,1.8,5.2)):
-    place_tree(island_m,'Island tree',(x,y,TZ),sc,yaw)
-for (x,y,sc,yaw) in ((-15.2,5.5,1.5,0.8),(15.0,5.0,1.45,3.3),(13.6,-8.2,1.35,5.0),(18.6,-13.5,1.3,1.9),(-7.5,15.0,1.6,4.4),(-26.0,-14.0,1.35,2.2)):
-    place_tree(small_m,'Tree small',(x,y,TZ),sc,yaw)
-for (x,y,sc,yaw) in ((-15,24,1.05,0.5),(4,27,1.15,2.4),(19,20,1.05,4.8),(-27,9,1.0,1.1)):
-    place_tree(big_m,'Big tree',(x,y,-0.1),sc,yaw)
+# A staggered tree belt surrounds the site, with space for the pavilion and steps.
+random.seed(38)
+for i in range(14):
+    x=-28+i*4.6
+    place_tree(island_m,'Island tree',(x,random.uniform(12,20),TZ),random.uniform(1.1,1.65),random.random()*math.tau)
+for i in range(13):
+    place_tree(island_m,'Garden belt',(random.uniform(23,33),-16+i*1.5,TZ),random.uniform(1.25,1.95),i*1.66)
+for i in range(10):
+    place_tree(small_m,'Garden canopy',(random.uniform(15,25),i*3.1-15,TZ),random.uniform(1.1,1.7),i*2.4)
+for x,y,size in [(-16,4,.86),(-12,1,.89),(-19,-5,1.12),(-18,-10,.82),(12,-4,1.12),(15,-10,.95)]:
+    place_tree(small_m,'Tree small',(x,y,TZ),size,random.random()*math.tau)
+for x,y in [(-14,28),(-6,26),(13,29),(30,18),(31,-5),(38,-13)]:
+    place_tree(big_m,'Big tree',(x,y,TZ),.74,random.random()*math.tau)
+import sys
+sys.path.insert(0,str(out.parent/'scripts'))
+from garden import plant_garden
+plant_garden(out,trees_root)
+grass_tip=mat('Grass blades',(.14,.265,.045),.88)
+random.seed(64)
+verts=[]; faces=[]
+for i in range(6200):
+    x=random.uniform(-24,24)
+    y=random.uniform(-32,-8)
+    if -19.2<y<-16.4 or (y>=-16.4 and -17<x<11.8): continue
+    z=(hsample(x/HSCALE,y/HSCALE)-.5)*.08-.018
+    for j in range(4):
+        a=random.random()*math.tau
+        dx,dy=.023*math.cos(a),.023*math.sin(a)
+        k=len(verts)
+        verts.extend([(x-dx,y-dy,z),(x+dx,y+dy,z),(x+dy*4,y-dx*4,z+random.uniform(.085,.22))])
+        faces.append((k,k+1,k+2))
+mesh('Lawn tufts',verts,faces,grass_tip)
 out.mkdir(parents=True,exist_ok=True)
 models=out.parent/'public'/'models'; models.mkdir(parents=True,exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(out/'aarambika-concept.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(out/'aarambika-garden.blend'))
 bpy.ops.object.select_all(action='DESELECT')
 objs=[o for o in bpy.context.scene.objects if o.type=='MESH' and o.parent is None]
 [o.select_set(True) for o in objs]

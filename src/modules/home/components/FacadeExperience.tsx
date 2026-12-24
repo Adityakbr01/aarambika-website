@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { damp2 } from 'maath/easing'
-import { shaderMaterial } from '@react-three/drei/core/shaderMaterial'
+import { gardenBirds } from './gardenBirds'
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing'
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
+import { porchLanterns } from './porchLanterns'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
@@ -14,6 +17,13 @@ import {
   type FacadeConfig,
   type ToneMappingName,
 } from './facadeConfig'
+
+const POST_TONE = {
+  ACESFilmic: ToneMappingMode.ACES_FILMIC,
+  Neutral: ToneMappingMode.NEUTRAL,
+  Reinhard: ToneMappingMode.REINHARD,
+  Linear: ToneMappingMode.LINEAR,
+}
 
 const TONE_MAP: Record<ToneMappingName, THREE.ToneMapping> = {
   ACESFilmic: THREE.ACESFilmicToneMapping,
@@ -31,35 +41,10 @@ const WIND_KIND_BY_MATERIAL: Record<string, WindKind> = {
   'Island leaves': 'tree',
   'Big tree leaves': 'tree',
   'Tropical leaves': 'shrub',
+  'Palm shade': 'tree',
+  'Palm leaf': 'tree',
+  'Palm light': 'tree',
 }
-
-const FireflyMaterial = shaderMaterial(
-  { time: 0, pointer: new THREE.Vector2() },
-  /* glsl */ `
-    uniform float time;
-    uniform vec2 pointer;
-    varying float intensity;
-    void main() {
-      vec3 p = position;
-      p.xy += vec2(sin(time * .48 + p.z), cos(time * .73 + p.x)) * .48;
-      vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.);
-      vec2 delta = clip.xy / clip.w - pointer;
-      float nearCursor = exp(-dot(delta, delta) * 14.);
-      clip.xy += delta * nearCursor * clip.w * .62;
-      intensity = .48 + .38 * sin(time * 1.5 + p.z * 8.) + nearCursor;
-      gl_Position = clip;
-      gl_PointSize = clamp(310. / clip.w, 5., 24.);
-    }
-  `,
-  /* glsl */ `
-    varying float intensity;
-    void main() {
-      float d = length(gl_PointCoord - .5);
-      float glow = exp(-d*d*22.) * .32 + 1. - smoothstep(.025,.115,d);
-      gl_FragColor = vec4(1., .76, .35, glow * intensity);
-    }
-  `,
-)
 
 const SKY_VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -108,7 +93,7 @@ float skyFbm(vec2 p) {
 void main() {
   vec3 d = normalize(vDir);
   vec3 sunDir = normalize(uSunDir);
-  float t = pow(smoothstep(0.0, 0.31, max(d.y, 0.0)), 0.6);
+  float t = pow(smoothstep(0.0, 0.62, max(d.y, 0.0)), 0.6);
   vec3 col = mix(uHorizon, uZenith, t);
   float sd = max(dot(d, sunDir), 0.0);
 
@@ -121,7 +106,7 @@ void main() {
   cloud *= smoothstep(0.03, 0.2, d.y);
   float sunSide = clamp(pow(sd, 2.2) * 1.15 + 0.2, 0.0, 1.0);
   vec3 cloudCol = mix(uCloudShade, uCloudLit, sunSide);
-  col = mix(col, cloudCol, cloud * 0.31);
+  col = mix(col, cloudCol, cloud * 0.18);
 
   // Warm horizon band and sun halo.
   col += uGlow * (exp(-abs(d.y) * 8.) * .16 + pow(sd, 85.) * .28);
@@ -131,7 +116,7 @@ void main() {
   vec4 nearBank = texture2D(uCloud, vec2(.22 - uv.x*2.8 - uTime*.003, uv.y*2.1 + .015));
   float cover = (1. - (1. - farBank.a)*(1. - nearBank.a)) * smoothstep(.0,.075,d.y);
   vec3 light = mix(uCloudShade, uCloudLit, .24 + .65 * pow(sd, 5.));
-  col = mix(col, light * (.46 + .68 * max(farBank.r, nearBank.r)), cover);
+  col = mix(col, light * (.46 + .68 * max(farBank.r, nearBank.r)), cover*.35);
   col += uGlow * (pow(sd, 470.) * 1.2 + pow(sd, 9600.) * 12.) * (1. - cover*.92);
   col = mix(uGround, col, smoothstep(-.12, .01, d.y));
   gl_FragColor = vec4(col, 1.0);
@@ -183,7 +168,7 @@ export function FacadeExperience() {
     const cfg: FacadeConfig = loadFacadeConfig()
     let autoSave = true
 
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = TONE_MAP[cfg.toneMapping] ?? THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = cfg.exposure
@@ -195,6 +180,35 @@ export function FacadeExperience() {
 
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.1, 220)
+    // Keep the direct MSAA path on small screens and GPUs without floating-point targets.
+    const post = el.clientWidth >= 960 && renderer.extensions.has('EXT_color_buffer_float')
+    const composer = post ? new EffectComposer(renderer, {
+      frameBufferType: THREE.HalfFloatType, multisampling: Math.min(4, renderer.capabilities.maxSamples),
+    }) : null
+    const tone = composer ? new ToneMappingEffect({ mode: POST_TONE[cfg.toneMapping] }) : null
+    if (composer && tone) {
+      renderer.toneMapping = THREE.NoToneMapping
+      composer.addPass(new RenderPass(scene, camera))
+      const bloom = new BloomEffect({ luminanceThreshold: 1.25, intensity: .32, mipmapBlur: true, radius: .52 })
+      composer.addPass(new EffectPass(camera, bloom, tone))
+    }
+    const glazing = new Set<THREE.MeshStandardMaterial>()
+    const reflectGarden = (m: THREE.MeshStandardMaterial) => {
+      m.envMap = scene.environment
+      m.envMapRotation.set(.055, -2.52, 0)
+      m.envMapIntensity = 1.05
+      m.roughness = .055
+      m.color.set(m.name === 'Gable warm glazing' ? '#b4977e' : '#835433')
+      m.needsUpdate = true
+    }
+    new HDRLoader().load('/models/spruit_sunrise_1k.hdr', texture => {
+      if (disposed) return texture.dispose()
+      texture.mapping = THREE.EquirectangularReflectionMapping
+      scene.environment = texture
+      scene.environmentIntensity = .68
+      scene.environmentRotation.y = 1.7
+      glazing.forEach(reflectGarden)
+    })
     const sky = new THREE.Color(cfg.dawnColor)
     const dawn = new THREE.Color(cfg.dawnColor)
     const dusk = new THREE.Color(cfg.duskColor)
@@ -234,16 +248,8 @@ export function FacadeExperience() {
     skyDome.frustumCulled = false
     scene.add(skyDome)
 
-    const motes = new THREE.BufferGeometry()
-    const positions = new Float32Array(96 * 3)
-    for (let i = 0; i < positions.length; i += 3) {
-      positions[i] = THREE.MathUtils.randFloatSpread(36)
-      positions[i + 1] = Math.random() * 11
-      positions[i + 2] = 12 + Math.random() * 18
-    }
-    motes.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    const glow = new FireflyMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-    scene.add(new THREE.Points(motes, glow))
+    const fly = gardenBirds(scene)
+    const gaze = new THREE.Vector2()
     const pointer = new THREE.Vector2()
     const track = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return
@@ -263,7 +269,15 @@ export function FacadeExperience() {
 
     // Warm front-left fill so the facade glows while the visible sun sits low behind the house.
     const fill = new THREE.DirectionalLight(cfg.fillColor, cfg.fillIntensity)
-    fill.position.set(-22, 14, 30)
+    fill.position.set(24, 21, 34)
+    fill.castShadow = cfg.shadows
+    fill.shadow.mapSize.set(1024, 1024)
+    Object.assign(fill.shadow.camera, { left: -17, right: 17, top: 14, bottom: -17, near: 1, far: 85 })
+    fill.shadow.camera.updateProjectionMatrix()
+    fill.shadow.normalBias = .032
+    fill.shadow.radius = 3
+    fill.shadow.autoUpdate = false
+    fill.shadow.needsUpdate = true
     scene.add(fill)
 
     const sun = new THREE.DirectionalLight(cfg.sunColor, cfg.sunIntensity)
@@ -272,15 +286,16 @@ export function FacadeExperience() {
     const shadowSize = el.clientWidth < 820 ? 1024 : 2048
     sun.shadow.mapSize.set(shadowSize, shadowSize)
     Object.assign(sun.shadow.camera, {
-      left: -55,
-      right: 55,
-      top: 50,
-      bottom: -50,
+      left: -24,
+      right: 24,
+      top: 18,
+      bottom: -15,
       near: 1,
       far: 160,
     })
     sun.shadow.bias = cfg.shadowBias
     sun.shadow.normalBias = cfg.shadowNormalBias
+    sun.shadow.radius = 2.4
     sun.shadow.camera.updateProjectionMatrix()
     scene.add(sun)
 
@@ -308,7 +323,8 @@ export function FacadeExperience() {
       fog.far = cfg.fogFar
       scene.fog = cfg.fogEnabled ? fog : null
 
-      renderer.toneMapping = TONE_MAP[cfg.toneMapping] ?? THREE.ACESFilmicToneMapping
+      if (tone) tone.mode = POST_TONE[cfg.toneMapping]
+      else renderer.toneMapping = TONE_MAP[cfg.toneMapping] ?? THREE.ACESFilmicToneMapping
       renderer.toneMappingExposure = cfg.exposure
       renderer.shadowMap.enabled = cfg.shadows
 
@@ -325,6 +341,8 @@ export function FacadeExperience() {
       ambient.color.set(cfg.ambientColor)
       ambient.intensity = cfg.ambientIntensity
 
+      fill.castShadow = cfg.shadows
+      fill.shadow.needsUpdate = true
       fill.color.set(cfg.fillColor)
       fill.intensity = cfg.fillIntensity
 
@@ -341,7 +359,7 @@ export function FacadeExperience() {
       if (model) {
         model.position.set(cfg.modelX, cfg.modelY, cfg.modelZ)
         model.rotation.y = THREE.MathUtils.degToRad(cfg.modelRotY)
-        model.scale.setScalar(cfg.modelScale)
+        model.scale.set(.805,1,.718).multiplyScalar(cfg.modelScale)
       }
 
       if (autoSave) saveFacadeConfig(cfg)
@@ -407,6 +425,7 @@ export function FacadeExperience() {
       mat.needsUpdate = true
     }
 
+    let swing: ReturnType<typeof porchLanterns> | undefined
     let model: THREE.Object3D | undefined
     let autoStart = performance.now()
     const draco = new DRACOLoader()
@@ -422,6 +441,23 @@ export function FacadeExperience() {
             o.receiveShadow = true
             const mats = Array.isArray(o.material) ? o.material : [o.material]
             mats.forEach((m) => {
+              if (m instanceof THREE.MeshStandardMaterial) {
+                if (m.name === 'Dark teak') m.color.setRGB(2.3, 3.6, 5)
+                if (m.name === 'Weathered roof tiles') m.color.setRGB(.86,.76,.73)
+                if (m.name === 'Ivory plaster') m.color.setRGB(2.1,1.84,1.49)
+                if (/glass|glazing/i.test(m.name)) {
+                  glazing.add(m)
+                  if (scene.environment) reflectGarden(m)
+                }
+                if (m.name.startsWith('Garden ') && m.transparent) {
+                  m.transparent = false
+                  m.depthWrite = true
+                  m.alphaTest = .45
+                }
+                if (m.name === 'Lawn grass') m.color.set('#94a17c')
+                if (m.name === 'Grass blades') m.side = THREE.DoubleSide
+                if (m.map) m.map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+              }
               const kind = WIND_KIND_BY_MATERIAL[m.name]
               if (kind) patchWind(m, kind)
             })
@@ -431,7 +467,8 @@ export function FacadeExperience() {
           model = gltf.scene
           model.position.set(cfg.modelX, cfg.modelY, cfg.modelZ)
           model.rotation.y = THREE.MathUtils.degToRad(cfg.modelRotY)
-          model.scale.setScalar(cfg.modelScale)
+          model.scale.set(.805,1,.718).multiplyScalar(cfg.modelScale)
+          swing = porchLanterns(model)
           scene.add(model)
           autoStart = performance.now()
           renderer.domElement.style.opacity = '1'
@@ -552,8 +589,8 @@ export function FacadeExperience() {
     const fLight = gui.addFolder('Lighting')
     fLight.addColor(cfg, 'sunColor').name('Sun Color').onChange(onChange)
     fLight.add(cfg, 'sunIntensity', 0, 8, 0.05).name('Sun Intensity').onChange(onChange)
-    fLight.add(cfg, 'sunStartX', -40, 40, 0.5).name('Sun Start X').onChange(onChange)
-    fLight.add(cfg, 'sunEndX', -40, 40, 0.5).name('Sun End X').onChange(onChange)
+    fLight.add(cfg, 'sunStartX', -100, 100, 0.5).name('Sun Start X').onChange(onChange)
+    fLight.add(cfg, 'sunEndX', -100, 100, 0.5).name('Sun End X').onChange(onChange)
     fLight.add(cfg, 'sunStartY', 2, 50, 0.5).name('Sun Start Y').onChange(onChange)
     fLight.add(cfg, 'sunEndY', 2, 50, 0.5).name('Sun End Y').onChange(onChange)
     fLight.add(cfg, 'sunZ', -40, 40, 0.5).name('Sun Z').onChange(onChange)
@@ -592,8 +629,11 @@ export function FacadeExperience() {
     const resize = () => {
       const w = el.clientWidth
       const h = el.clientHeight || 1
-      renderer.setSize(w, h)
-      camera.aspect = w / h
+      if (composer) composer.setSize(w, h)
+      else renderer.setSize(w, h)
+      // Shift the horizon down while keeping the vertical pillars parallel.
+      const shift = w < 700 ? .095 : .188
+      if (w) camera.setViewOffset(w,h,0,-h*shift,w,h)
       camera.fov = w < 700 ? cfg.fovMobile : cfg.fov
       camera.updateProjectionMatrix()
     }
@@ -627,11 +667,15 @@ export function FacadeExperience() {
 
       if (!model) return
       const r = (hero ?? root).getBoundingClientRect()
-      if (r.bottom <= 0 || r.top >= innerHeight || document.querySelector('dialog[open]')) return
+      if (r.bottom <= 0 || r.top >= innerHeight || document.querySelector('dialog[open]')) {
+        previous = now
+        return
+      }
       const travel = hero && !reduced ? THREE.MathUtils.clamp(-r.top / Math.max(1, r.height - el.clientHeight), 0, 1) : 0
-      const delta = Math.min(.05, (now - previous) / 1000)
+      const elapsed = (now - previous) / 1000
+      const delta = Math.min(.05, elapsed)
       previous = now
-      if (!reduced) damp2(glow.pointer, pointer, .35, delta)
+      if (!reduced) damp2(gaze, pointer, .35, delta)
       let p = 0
       if (cfg.mode === 'scroll') {
         p = cfg.overrideScroll ? cfg.scrollPreview : reduced ? 0.35 : travel
@@ -645,19 +689,20 @@ export function FacadeExperience() {
         controls.update()
       } else {
         const mobile = el.clientWidth < 700
-        const zOffset = mobile ? 12 : 0
+        const extra = Math.max(0, 1.65 - camera.aspect)
+        const zOffset = extra * 6.2
         camera.position.set(
           THREE.MathUtils.lerp(cfg.camStartX, cfg.camEndX, p),
           THREE.MathUtils.lerp(cfg.camStartY, cfg.camEndY, p),
-          THREE.MathUtils.lerp(cfg.camStartZ + zOffset, cfg.camEndZ + zOffset * 0.8, p),
+          THREE.MathUtils.lerp(cfg.camStartZ + zOffset, cfg.camEndZ + zOffset, p),
         )
-        camera.position.x += glow.pointer.x * 1.6
-        camera.position.y += glow.pointer.y * .7
-        camera.position.z -= travel * 11
+        camera.position.x += gaze.x * .52 - extra * 1.6 + travel * 2.4
+        camera.position.y += gaze.y * .24
+        camera.position.z -= travel * 3.25
         camera.lookAt(
-          THREE.MathUtils.lerp(cfg.targetX, cfg.targetEndX, p),
+          THREE.MathUtils.lerp(cfg.targetX, cfg.targetEndX, p) + extra * 1.05,
           THREE.MathUtils.lerp(cfg.targetY, cfg.targetEndY, p),
-          THREE.MathUtils.lerp(cfg.targetZ, cfg.targetEndZ, p),
+          THREE.MathUtils.lerp(cfg.targetZ, cfg.targetEndZ, p) + extra * 1.65,
         )
         const fov = THREE.MathUtils.lerp(
           mobile ? cfg.fovMobile : cfg.fov,
@@ -678,11 +723,16 @@ export function FacadeExperience() {
       )
       skyDome.position.copy(camera.position)
       skyUniforms.uSunDir.value.copy(sun.position).normalize()
-      if (!reduced) glow.time = windTime.value = (now - windStart) / 1000
+      if (!reduced) {
+        windTime.value = (now - windStart) / 1000
+        fly(Math.min(elapsed,.2))
+      }
       // Once the sun settles, reuse the shadow atlas for the static architecture.
       sun.shadow.autoUpdate = !hero || p !== lastSun
       lastSun = p
-      renderer.render(scene, camera)
+      if (!reduced) swing?.(delta, windTime.value, gaze.x)
+      if (composer) composer.render(delta)
+      else renderer.render(scene, camera)
     }
     draw(performance.now())
 
@@ -702,8 +752,7 @@ export function FacadeExperience() {
       observer.disconnect()
       stage.removeEventListener('pointermove', track)
       stage.removeEventListener('pointerleave', reset)
-      motes.dispose()
-      glow.dispose()
+
       clouds.dispose()
       draco.dispose()
       controls.dispose()
@@ -711,11 +760,19 @@ export function FacadeExperience() {
       guiRef.current = null
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh) {
+          if (o instanceof THREE.InstancedMesh) o.dispose()
           o.geometry.dispose()
           const mats = Array.isArray(o.material) ? o.material : [o.material]
-          mats.forEach((m) => m.dispose())
+          mats.forEach((m) => {
+            for (const value of Object.values(m)) if (value instanceof THREE.Texture) value.dispose()
+            m.dispose()
+          })
         }
       })
+      scene.environment?.dispose()
+      sun.shadow.dispose()
+      fill.shadow.dispose()
+      composer?.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }

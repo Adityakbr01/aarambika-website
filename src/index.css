@@ -557,8 +557,8 @@ figure {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(0deg, #04150ff2, #07171166 32%, transparent 64%),
-    linear-gradient(55deg, #071711c9, transparent 60%),
+    linear-gradient(0deg, #04150fe6, #07171138 29%, transparent 51%),
+    linear-gradient(55deg, #071711db, transparent 57%),
     linear-gradient(#08191266, transparent 23%);
 }
 
