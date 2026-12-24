@@ -198,6 +198,8 @@ The header anchors required by the PDF are preserved: Spaces → `#spaces`, Cele
 
 ## 7. Routes
 
+**Current scope (updated 24 Dec 2026):** the owner asked to keep only the home page and rebuild every other module personally. All routes except `/` and their modules, the local API (`src/server/`), shared validation/API client, `PageHero` and `forms.css` have been removed; unknown paths redirect to `/`. Home's existing links to `/booking`, `/enquire`, `/spaces/*`, `/gallery`, `/faq`, etc. are kept as wiring targets for those future modules. The table below is the original planned route map.
+
 | Route | Purpose |
 | --- | --- |
 | `/` | Cinematic journey + gallery/location/preview/FAQ/footer |
@@ -253,7 +255,6 @@ The header anchors required by the PDF are preserved: Spaces → `#spaces`, Cele
 
 ## 11. Code architecture
 
-- Module-based: `src/modules/<module>/` (`home`, `gallery`, `faq`, `booking`, `enquiry`, `about`, `spaces`, `celebrations`, `dining`, `amenities`, `contact`, `legal`) each with `components/`, `pages/`, `hooks/`, `api/`, `types/` as needed and an `index.ts` public surface.
-- Shared layer `src/shared/`: `App.tsx` (router + shell), `components/` (header, footer, mobile bar, brand, Reveal, PageHero, CtaBand), `content/` (`site.ts`, `journey.ts`), `hooks/`, `lib/` (`gsap.ts`, `scroll.ts`, `validation.ts`, `api.ts`, `utils.ts`), `styles/` (base, chrome, journey, gallery-faq, forms, pages — imported from `src/index.css`).
-- Local API lives in `src/server/` (`apiPlugin.ts` Vite middleware, `handler.ts` routing/validation/persistence) and reuses `src/shared/lib/validation.ts`; `tsconfig.node.json` includes `src/server`, `tsconfig.app.json` excludes it.
+- Module-based: only `src/modules/home/` currently exists (`pages/HomePage`, `components/` incl. `GalleryGrid` + `Lightbox` and `FaqAccordion` moved here, `hooks/useJourneyScroll`, `types`, `index.ts`). Other modules (`about`, `amenities`, `booking`, `celebrations`, `contact`, `dining`, `enquiry`, `faq`, `gallery`, `legal`, `spaces`) and `src/server/` were removed on owner request for them to rebuild.
+- Shared layer `src/shared/`: `App.tsx` (router + shell, home-only route with `*` → `/` redirect), `components/` (header, footer, mobile bar, brand, Reveal, CtaBand), `content/` (`site.ts`, `journey.ts`), `hooks/`, `lib/` (`gsap.ts`, `scroll.ts`, `utils.ts`), `styles/` (base, chrome, journey, gallery-faq, pages — imported from `src/index.css`).
 - GSAP: plugins registered once in `src/shared/lib/gsap.ts`; all animation inside `useGSAP` with scope/cleanup; `gsap.matchMedia` for reduced motion; transforms/`autoAlpha` only; no GSDevTools in production.

@@ -21,12 +21,12 @@ If a request conflicts with the handoff PDF or with the content guardrails below
 - **App:** Vite 8 + React 19 + TypeScript + React Router 8 + Tailwind CSS v4 (utilities available; most bespoke styling lives in `src/shared/styles/` and is imported from `src/index.css`).
 - **Motion / 3D:** GSAP + ScrollTrigger + `@gsap/react`, Lenis smooth scrolling, Three.js, `@react-three/fiber`, `@react-three/drei`.
 - **Icons / type:** `lucide-react`, self-hosted Cormorant Garamond and Manrope via `@fontsource-variable/*`.
-- **API:** Vite middleware plugin in `src/server/` for `/api/booking-requests` and `/api/enquiries`, reusing `src/shared/lib/validation.ts`, with JSON persistence in `data/` (gitignored).
+- **API:** None in the current home-only build. Booking/enquiry forms, server middleware, validation and inner-page modules were removed on request; the owner is rebuilding them.
 
 ```bash
-pnpm dev       # Vite dev server with the API middleware
+pnpm dev       # Vite dev server (home page only)
 pnpm build     # tsc -b && vite build
-pnpm preview   # Vite preview with the API middleware
+pnpm preview   # Vite preview
 pnpm lint      # oxlint
 ```
 
@@ -83,37 +83,32 @@ These come from the handoff PDF. When in doubt, omit the claim or mark it pendin
 
 The app is module-based. Each feature owns its components, pages, hooks, API client and types under
 `src/modules/<module>/` with an `index.ts` public surface. Shared code (app shell, chrome, content,
-libs, styles) lives in `src/shared/`, and the local API lives in `src/server/`.
+libs, styles) lives in `src/shared/`. Currently only `src/modules/home/` exists; the owner will
+rebuild the other feature modules.
 
 ```
 src/
   main.tsx                 Entry, fonts, styles
   index.css                Tailwind v4 entry + shared style imports
   shared/
-    App.tsx                Router + global chrome (Shell, ScrollManager, routes)
-    components/            Header, footer, mobile bar, brand/seal, Reveal, PageHero, CtaBand
+    App.tsx                Router + global chrome (Shell, ScrollManager, home-only route)
+    components/            Header, footer, mobile bar, brand/seal, Reveal, CtaBand
     content/               site.ts (facts, events, areas, gallery, FAQs) + journey.ts (scenes)
     hooks/                 useSmoothScroll (Lenis + GSAP ticker), useMotionPrefs, usePageMeta
-    lib/                   gsap.ts (single registration), scroll.ts (journey state + hash),
-                           validation.ts (client + server), api.ts, utils.ts
-    styles/                base, chrome, journey, gallery-faq, forms, pages
+    lib/                   gsap.ts (single registration), scroll.ts (journey state + hash), utils.ts
+    styles/                base, chrome, journey, gallery-faq, pages
   modules/
     home/                  pages/HomePage, components (Hero, JourneyPanel/Canvas/Visual, Steps,
-                           CelebrationRail, AfterJourney), hooks/useJourneyScroll, types
-    gallery/               GalleryGrid + Lightbox, GalleryPage
-    faq/                   FaqAccordion, FaqPage
-    booking/               BookingPage, form hook, API client, aside + success
-    enquiry/               EnquirePage, form hook, API client, aside + success
-    about/, spaces/, celebrations/, dining/, amenities/, contact/, legal/
-                           content.ts + SpaceCard for spaces; Pages for the rest
-  server/
-    apiPlugin.ts           Vite dev/preview middleware mounted at /api/*
-    handler.ts             JSON routing, shared validation, persistence, dedupe
+                           CelebrationRail, AfterJourney, GalleryGrid + Lightbox, FaqAccordion),
+                           hooks/useJourneyScroll, types
 public/images/             Cropped/optimised concept visuals used by the site
-data/                      Runtime request inbox (gitignored, never commit)
 docs/                      Project memory + handoff PDF
 artifacts/, uploads/       Ignored raw source material; do not link from the app
 ```
+
+Home links to `/booking`, `/enquire`, `/spaces/*`, `/gallery`, `/faq`, `/about`, etc. are kept as
+targets for the modules the owner will build; until those routes exist the router redirects
+unknown paths to `/`.
 
 GSAP conventions: register plugins once in `src/shared/lib/gsap.ts`; animate inside `useGSAP` with
 a scope so tweens revert on unmount; use `gsap.matchMedia` for reduced motion; prefer transforms and
@@ -122,17 +117,17 @@ a scope so tweens revert on unmount; use `gsap.matchMedia` for reduced motion; p
 ## Rules for edits
 
 - Keep copy, capacities, events, areas and gallery metadata in `src/shared/content/*`; do not hardcode business facts across components.
-- Reuse one `validateBookingRequest` / `validateEnquiryRequest` for client and server. Server accepts/rejects; it never books inventory.
-- When events change, update both the celebration row and booking dropdown from the same `EVENTS` array.
+- Forms/server validators will be rebuilt by the owner; when they are, keep one shared validator for client and server. The server accepts/rejects; it never books inventory.
+- When events change, keep the home celebration rail and any future booking dropdown driven by the same `EVENTS` array.
 - Do not commit `data/`, `.env`, raw `artifacts/` or `uploads/`.
 - Keep `docs/PROJECT_MEMORY.md` and the "Current state / gaps" section below up to date whenever facts, routes or architecture change.
 
 ## Current state / known gaps
 
-- Launch-ready foundation: pnpm dependency set, design system, single-canvas image-plane 3D journey, fallback stills, all home scenes, inner pages, lightbox gallery, FAQ accordion, booking/enquiry forms and local API persistence.
+- Current scope (home-only): pnpm dependency set, design system, single-canvas image-plane 3D journey, fallback stills, all home scenes, gallery lightbox and FAQ accordion (moved into `src/modules/home/components/`). All other page modules, the local API (`src/server/`), form validation/API client, `PageHero` and form stylesheets were removed on user request; the owner is building them.
 - **Awaiting client:** approved GLB/site plan, final logo/wordmark, verified addresses and map pins, phone/email/social/brochure/policy links, approved event list and date modes, final capacities and dining seats, approved FAQ answers, privacy policy sign-off, real photography/render set, production database/notification pipeline and hosting target.
 - The wordmark and favicon are provisional typographic marks created for this build.
-- API persistence is local JSON via Vite middleware. A static-only host will not run it; production needs a Node/serverless deployment plus durable storage and a staff notification channel.
+- Home links to removed routes (`/booking`, `/enquire`, `/spaces/*`, `/gallery`, `/faq`, `/about`, `/contact`, `/privacy`) are kept as wiring targets; the router redirects unknown paths to `/` until those modules return.
 
 ## Definition of done before handoff
 

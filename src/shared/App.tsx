@@ -1,25 +1,12 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 import { SiteHeader } from './components/SiteHeader'
 import { MobileActionBar } from './components/MobileActionBar'
 import { Footer } from './components/Footer'
 import { ScrollTrigger } from './lib/gsap'
 import { scrollToHash, scrollToTop } from './lib/scroll'
 import { HomePage } from '../modules/home'
-import { BookingPage } from '../modules/booking'
-import { EnquirePage } from '../modules/enquiry'
-import { AboutPage } from '../modules/about'
-import { SpacesPage, SpaceDetailPage } from '../modules/spaces'
-import { CelebrationsPage } from '../modules/celebrations'
-import { DiningPage } from '../modules/dining'
-import { AmenitiesPage } from '../modules/amenities'
-import { GalleryPage } from '../modules/gallery'
-import { FaqPage } from '../modules/faq'
-import { ContactPage } from '../modules/contact'
-import { PrivacyPage, NotFoundPage } from '../modules/legal'
 import { useSmoothScroll } from './hooks/useSmoothScroll'
-
-const FORM_ROUTES = new Set(['/booking', '/enquire'])
 
 /** Route-level scroll behaviour: new pages start at the top; hash links land on their section. */
 function ScrollManager() {
@@ -41,11 +28,9 @@ function ScrollManager() {
   return null
 }
 
-/** Global chrome around every page; footer and mobile action bar step aside on form routes. */
+/** Global chrome around the home journey. */
 function Shell() {
   useSmoothScroll()
-  const { pathname } = useLocation()
-  const isFormRoute = FORM_ROUTES.has(pathname)
 
   return (
     <div className="app-shell">
@@ -57,22 +42,10 @@ function Shell() {
       <main id="main-content" tabIndex={-1} className="app-main">
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/booking" element={<BookingPage />} />
-          <Route path="/enquire" element={<EnquirePage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/spaces" element={<SpacesPage />} />
-          <Route path="/spaces/:slug" element={<SpaceDetailPage />} />
-          <Route path="/celebrations" element={<CelebrationsPage />} />
-          <Route path="/dining" element={<DiningPage />} />
-          <Route path="/amenities" element={<AmenitiesPage />} />
-          <Route path="/gallery" element={<GalleryPage />} />
-          <Route path="/faq" element={<FaqPage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="*" element={<NotFoundPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      {!isFormRoute && <Footer />}
+      <Footer />
       <MobileActionBar />
     </div>
   )
