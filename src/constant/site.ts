@@ -7,7 +7,7 @@
  * - Rooftop Garden, Main Dining and Rooftop Dining seat limits are PRIVATE until verified.
  *   Never place 120, 90 or 100 in public UI, meta tags or structured data.
  * - Pergola / Gazebo: 15 guests may be shown.
- * - Every supplied/generated image is labelled "Concept visual".
+ * - Project visuals are labelled as concept or supplied reference imagery until approved photography is provided.
  */
 
 export type DateMode = 'single' | 'multi'
@@ -204,7 +204,7 @@ export const EVENTS: EventOption[] = [
     label: 'Wedding & Reception',
     dateMode: 'multi',
     blurb: 'Two unhurried days moving from morning rituals in the hall to twilight dining outdoors.',
-    image: '/images/hero-dusk.jpg',
+    image: '/images/dining-dusk.jpg',
     imageAlt: 'Concept visual of Aarambika exterior illuminated softly at dusk.',
   },
   {
@@ -275,7 +275,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
   },
   {
     id: 'g-hero-dusk',
-    src: '/images/hero-dusk.jpg',
+    src: '/images/dining-dusk.jpg',
     category: 'Architecture',
     title: 'Evening Illumination',
     caption: 'The same architectural elevation gently transformed by warm dusk lighting.',
