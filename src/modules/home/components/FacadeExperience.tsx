@@ -143,7 +143,13 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     }
     // Start the camera only after all first-frame dependencies have settled.
     let assetsReady = false
-    const manager = new THREE.LoadingManager(() => { assetsReady = true })
+    const manager = new THREE.LoadingManager(() => {
+      assetsReady = true
+      if (!disposed && !presented) {
+        stage.parentElement?.style.setProperty('--download', '0.96')
+        onProgressRef.current?.(0.96)
+      }
+    })
     new HDRLoader(manager).load('/models/spruit_sunrise_1k.hdr', texture => {
       if (disposed) return texture.dispose()
       texture.mapping = THREE.EquirectangularReflectionMapping
@@ -201,22 +207,23 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     skyUniforms.sunPosition.value.copy(sunDir).multiplyScalar(450000)
     scene.add(skyObj)
 
-    // Real painted alpha cloud wisps placed softly along the Y=24 aerial descent path (distance-faded).
-    const texLoader = new THREE.TextureLoader()
+    // Real painted alpha cloud wisps drifting softly across the upper sky & dive path.
+    const texLoader = new THREE.TextureLoader(manager)
     const cloudsBack = texLoader.load('/images/clouds-back.png')
     const cloudsFront = texLoader.load('/images/clouds-front.png')
     const cloudGeo = new THREE.PlaneGeometry(1, 1)
-    const flyClouds: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; baseOpacity: number; baseX: number; speed: number }> = []
+    const flyClouds: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; baseOpacity: number; baseX: number; speed: number; phase: number }> = []
     const cloudCardDefs: Array<[THREE.Texture, number, number, number, number, number, number, number]> = [
       // [tex, x, y, z, width, height, opacity, driftSpeed]
-      // Flank the high sky softly outside the direct opening camera sightline so the
-      // pavilion, meadow and closer mountains stay crisp without a cream veil.
-      [cloudsBack, -44, 28.0, 26, 36, 14, 0.18, 0.16],
-      [cloudsFront, 12, 29.0, 22, 32, 13, 0.16, -0.14],
-      [cloudsBack, -38, 24.5, 18, 28, 11, 0.14, 0.12],
-      [cloudsFront, 16, 25.0, 16, 28, 11, 0.12, -0.11],
+      [cloudsBack, -28, 19.5, 30, 38, 15, 0.34, 0.16],
+      [cloudsFront, -11, 20.8, 28, 34, 14, 0.30, -0.14],
+      [cloudsBack, -26, 15.2, 24, 30, 12, 0.24, 0.12],
+      [cloudsFront, -8, 16.5, 22, 32, 13, 0.22, -0.11],
+      [cloudsBack, -42, 22.0, 12, 48, 18, 0.26, 0.09],
+      [cloudsFront, -16, 26.5, -18, 56, 20, 0.22, 0.08],
     ]
-    for (const [tex, cx, cy, cz, cw, ch, op, speed] of cloudCardDefs) {
+    for (let i = 0; i < cloudCardDefs.length; i++) {
+      const [tex, cx, cy, cz, cw, ch, op, speed] = cloudCardDefs[i]
       const mat = new THREE.MeshBasicMaterial({
         map: tex,
         color: new THREE.Color(cfg.cloudLitColor).lerp(new THREE.Color(cfg.cloudShadowColor), 0.2),
@@ -231,7 +238,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       mesh.scale.set(cw, ch, 1)
       mesh.renderOrder = 2
       scene.add(mesh)
-      flyClouds.push({ mesh, mat, baseOpacity: op, baseX: cx, speed })
+      flyClouds.push({ mesh, mat, baseOpacity: op, baseX: cx, speed, phase: i * 1.15 })
     }
 
     const fly = gardenBirds(scene)
@@ -298,16 +305,16 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     // Aerial-to-facade centripetal CatmullRomCurve3 descent keeping horizon, sun & forest in frame.
     const posPoints = [
       new THREE.Vector3(cfg.camStartX, cfg.camStartY, cfg.camStartZ),
-      new THREE.Vector3(-18.9, 17.0, 44.5),
-      new THREE.Vector3(-16.5, 11.4, 34.8),
-      new THREE.Vector3(-14.2, 5.8, 26.2),
+      new THREE.Vector3(-19.4, 16.2, 34.5),
+      new THREE.Vector3(-16.2, 9.6, 28.0),
+      new THREE.Vector3(-14.0, 4.6, 22.8),
       new THREE.Vector3(cfg.camEndX, cfg.camEndY, cfg.camEndZ),
     ]
     const tgtPoints = [
       new THREE.Vector3(cfg.targetX, cfg.targetY, cfg.targetZ),
-      new THREE.Vector3(-1.6, 8.7, 4.1),
-      new THREE.Vector3(-1.75, 6.2, 4.7),
-      new THREE.Vector3(-1.9, 3.7, 5.3),
+      new THREE.Vector3(-1.4, 3.6, 3.4),
+      new THREE.Vector3(-1.7, 3.0, 4.4),
+      new THREE.Vector3(-1.9, 2.35, 5.2),
       new THREE.Vector3(cfg.targetEndX, cfg.targetEndY, cfg.targetEndZ),
     ]
     const posCurve = new THREE.CatmullRomCurve3(posPoints, false, 'centripetal', 0.5)
@@ -581,7 +588,8 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       event => {
         if (disposed) return
         if (event.total > 0) {
-          const p = Math.min(1, Math.max(0, event.loaded / event.total))
+          // Reserve 90–100% for companion mountain/HDR textures and first frame compile.
+          const p = Math.min(0.9, Math.max(0, (event.loaded / event.total) * 0.9))
           stage.parentElement?.style.setProperty('--download', String(p))
           const pct = Math.round(p * 100)
           if (pct !== lastPct) {
@@ -592,8 +600,10 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           onProgressRef.current?.(null)
         }
       },
-      () => {
-        if (!disposed) setFailed(true)
+      (err) => {
+        if (disposed || (err instanceof DOMException && err.name === 'AbortError')) return
+        console.error('Failed to load pavilion model:', err)
+        setFailed(true)
       },
     )
 
@@ -844,7 +854,6 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     let lastViewW = 0
     let lastViewH = 0
     let lastShift = 0
-    let currentShift = 0
     const applyViewOffset = (shift: number, force = false): boolean => {
       const w = el.clientWidth
       const h = el.clientHeight || 1
@@ -866,7 +875,9 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       else renderer.setSize(w, h)
       camera.aspect = w / h
       camera.fov = w < 700 ? cfg.fovMobile : cfg.fov
-      applyViewOffset(currentShift, true)
+      // Shift the horizon down while keeping the vertical pillars parallel.
+      const shift = cfg.mode === 'orbit' ? 0 : (w < 700 ? 0.095 : 0.188)
+      applyViewOffset(shift, true)
       camera.updateProjectionMatrix()
     }
     const observer = new ResizeObserver(resize)
@@ -894,6 +905,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     const hero = root.closest('[data-hero]')
     let previous = performance.now()
     let lastSun = -1
+    let lastShadowRefresh = 0
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
 
@@ -918,7 +930,6 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       }
 
       if (cfg.mode === 'orbit') {
-        currentShift = 0
         if (applyViewOffset(0)) camera.updateProjectionMatrix()
         controls.update()
       } else {
@@ -943,10 +954,8 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           mobile ? cfg.fovMobileEnd : cfg.fovEnd,
           p,
         )
-        // Opening aerial hero (p=0) keeps shift=0 so nothing drops off the bottom edge;
-        // settled eye-level (p=1) shifts the horizon down to keep architectural verticals parallel.
-        const shift = THREE.MathUtils.lerp(0, mobile ? 0.095 : 0.14, p)
-        currentShift = shift
+        // Classic fixed vertical architectural shift (0 in orbit mode).
+        const shift = mobile ? 0.095 : 0.188
         const projChanged = applyViewOffset(shift)
         if (Math.abs(camera.fov - fov) > 0.001 || projChanged) {
           camera.fov = fov
@@ -970,7 +979,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           fc.mesh.visible = false
           continue
         }
-        fc.mesh.position.x = fc.baseX + Math.sin(windTime.value * 0.04) * fc.speed * 18
+        fc.mesh.position.x = fc.baseX + Math.sin(windTime.value * 0.06 + fc.phase) * fc.speed * 26
         fc.mesh.lookAt(camera.position)
         const dist = camera.position.distanceTo(fc.mesh.position)
         const nearFade = THREE.MathUtils.smoothstep(dist, 4.5, 16.0)
@@ -985,8 +994,13 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
         gardenEnv?.update(windTime.value)
       }
       fly.setVisible?.(cfg.birdsVisible)
-      // Once the sun settles, reuse the shadow atlas for the static architecture.
-      sun.shadow.autoUpdate = !hero || p !== lastSun
+      // Update shadows every frame during sun sweep, then throttle ~15 FPS while wind sways trees.
+      const sunMoving = !hero || p !== lastSun
+      sun.shadow.autoUpdate = sunMoving
+      if (!sunMoving && !reduced && cfg.windEnabled && cfg.shadows && now - lastShadowRefresh > 65) {
+        sun.shadow.needsUpdate = true
+        lastShadowRefresh = now
+      }
       lastSun = p
       if (!reduced) swing?.(delta, windTime.value, gaze.x)
       gardenEnv?.cull(camera, sun, fill)
@@ -1024,7 +1038,6 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
 
     return () => {
       disposed = true
-      manager.abort()
       cancelAnimationFrame(raf)
       window.clearTimeout(saveToastTimer)
       window.removeEventListener('keydown', onKey)

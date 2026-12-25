@@ -7,6 +7,7 @@ import { animate } from 'animejs'
 import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDownRight, ArrowUpRight, Check, Plus, Sun, Moon } from 'lucide-react'
+import { preload } from 'react-dom'
 import { DAY, ENTRANCES, FACADE, FACILITIES, FOUNTAIN, GATE, NIGHT, OVERVIEW, SITE_META } from '../../../constant/site'
 
 import { GardenReveal } from './GardenReveal'
@@ -29,36 +30,30 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
   const wings = useRef<SVGGElement>(null)
   const tour = useRef<HTMLAnchorElement>(null)
   const [scene, setScene] = useState<boolean | undefined>(reducedMotion ? false : undefined)
-  const stage = useRef<HTMLDivElement>(null)
-  const [visible, setVisible] = useState(false)
-  const [loading, setLoading] = useState(() => !reducedMotion && (!location.hash || location.hash === '#top'))
+  const [progress, setProgress] = useState<number | null>(null)
+  const isTop = !location.hash || location.hash === '#top'
+  const loading = scene === undefined && isTop
+
+  if (loading) {
+    preload('/models/aarambika-concept.glb', { as: 'fetch', crossOrigin: 'anonymous' })
+    preload('/models/mountain-range.glb', { as: 'fetch', crossOrigin: 'anonymous' })
+    preload('/models/spruit_sunrise_1k.hdr', { as: 'fetch', crossOrigin: 'anonymous' })
+  }
 
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
-    observer.observe(stage.current!)
-    return () => observer.disconnect()
-  }, [])
-
-  // Release the curtain as soon as the responsive opening frame is decoded.
-  // A slow connection must never lock navigation behind the WebGL download.
-  useEffect(() => {
-    if (!loading) return
     const root = document.documentElement
-    root.classList.add('is-revealing')
-    const timer = window.setTimeout(() => setLoading(false), 3000)
-    return () => {
-      window.clearTimeout(timer)
-      root.classList.remove('is-revealing')
+    root.classList.toggle('is-revealing', loading)
+    if (loading) {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      // Safety valve: never lock navigation behind a stalled WebGL download.
+      const timer = window.setTimeout(() => setScene(false), 30000)
+      return () => {
+        window.clearTimeout(timer)
+        root.classList.remove('is-revealing')
+      }
     }
+    return () => { root.classList.remove('is-revealing') }
   }, [loading])
-
-  const [stream, setStream] = useState(false)
-  useEffect(() => {
-    if (loading || !visible || scene !== undefined) return
-    // Let the doors start opening before importing Three or starting any model.
-    const timer = window.setTimeout(() => setStream(true), 450)
-    return () => window.clearTimeout(timer)
-  }, [visible, loading, scene])
 
   useEffect(() => {
     if (reducedMotion || !wings.current) return
@@ -74,15 +69,9 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
   }, [reducedMotion])
 
   return <section data-hero data-dark className={clsx(gardenRevealStyles.hero, sharedStyles.dark)} id="top">
-    <div ref={stage} data-hero-stage className={gardenRevealStyles.heroStage} data-loading={loading}>
-      <div className={gardenRevealStyles.heroScene}>
-        {(loading || visible || scene === true) && <picture>
-          <source media="(max-width: 699px) and (orientation: portrait)" srcSet="/images/opening-portrait.webp" />
-          <source media="(max-aspect-ratio: 4/3)" srcSet="/images/opening-tablet.webp" />
-          <img className={gardenRevealStyles.opening} src="/images/opening-wide.webp" alt=""
-            fetchPriority="high" decoding="async" onLoad={() => setLoading(false)} onError={() => setLoading(false)} />
-        </picture>}
-        {(scene === true || (scene === undefined && visible && stream)) && <Facade onReady={setScene} />}
+    <div data-hero-stage className={gardenRevealStyles.heroStage} data-loading={loading}>
+      <div className={clsx(gardenRevealStyles.heroScene, scene === false && gardenRevealStyles.gardenStill)}>
+        {scene !== false && <Facade onReady={setScene} onProgress={setProgress} />}
       </div>
       <div data-hero-shade className={gardenRevealStyles.heroShade} />
       <div data-hero-content className={gardenRevealStyles.heroContent}>
@@ -102,8 +91,7 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
         </svg>
         Explore the venue <ArrowDownRight size={18} />
       </a>
-      {!reducedMotion && <GardenReveal loading={loading} progress={loading ? null : 1} skip={() => {
-        setLoading(false)
+      {!reducedMotion && <GardenReveal loading={loading} progress={progress} skip={() => {
         setScene(false)
         requestAnimationFrame(() => tour.current?.focus({ preventScroll: true }))
       }} />}

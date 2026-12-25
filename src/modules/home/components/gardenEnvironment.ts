@@ -358,6 +358,7 @@ export function createGardenEnvironment(
   // Dual-scale rotated world-space blend: matches GLB lawn's ~2.05m tile 1:1 near the border
   // and blends rotated macro samples far out to eliminate visible tiling grids and moiré.
   terrainMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = _windTime
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorldPos;')
       .replace(
@@ -365,7 +366,7 @@ export function createGardenEnvironment(
         '#include <worldpos_vertex>\nvTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
       )
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorldPos;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vTerrainWorldPos;')
       .replace(
         '#include <map_fragment>',
         `#ifdef USE_MAP
@@ -382,11 +383,14 @@ export function createGardenEnvironment(
           float sunSide = clamp(dot(normalize(vTerrainWorldPos.xz + vec2(0.001)), normalize(vec2(74.0, -48.0))) * 0.5 + 0.5, 0.0, 1.0);
           float coolTint = outerFade * mix(0.45, 1.0, sunSide);
           tGrass *= mix(vec3(1.0), vec3(0.76, 0.88, 0.82), coolTint);
+          float gPulse = max(0.0, sin(vTerrainWorldPos.x * 0.06 + vTerrainWorldPos.z * 0.045 + uTime * 0.45));
+          float gGust = gPulse * gPulse * gPulse;
+          tGrass *= 0.96 + gGust * 0.085;
           diffuseColor.rgb *= tGrass;
         #endif`,
       )
   }
-  terrainMat.customProgramCacheKey = () => 'terrain-grass-dual-v2'
+  terrainMat.customProgramCacheKey = () => 'terrain-grass-dual-v3'
   const terrain = new THREE.Mesh(terrainGeo, terrainMat)
   terrain.receiveShadow = true
   group.add(terrain)

@@ -139,7 +139,7 @@ export interface FacadeConfig {
   modelScale: number
 }
 
-export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v11'
+export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v13'
 
 export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   autoSave: true,
@@ -148,21 +148,20 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   overrideScroll: false,
   scrollPreview: 0,
 
-  // Opening FOV + opening look-at elevation frame the full building, entrance, apron
-  // and front compound unclipped while showcasing the closer mountain ring below the header.
-  fov: 60,
+  // Classic fdaf4d3/a102fb5 elevated 3/4 dive framing the pavilion, sunrise sky & forest.
+  fov: 48,
   fovEnd: 37.92,
-  fovMobile: 68,
+  fovMobile: 44,
   fovMobileEnd: 35,
-  camStartX: -21,
-  camStartY: 22,
-  camStartZ: 54,
+  camStartX: -22,
+  camStartY: 24,
+  camStartZ: 42,
   camEndX: -12.57,
   camEndY: 1.95,
   camEndZ: 19.45,
-  targetX: -1.5,
-  targetY: 11.0,
-  targetZ: 3.5,
+  targetX: -1,
+  targetY: 3.4,
+  targetZ: 2.5,
   targetEndX: -2,
   targetEndY: 1.95,
   targetEndZ: 5.9,
@@ -172,9 +171,9 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   autoRotate: false,
   autoRotateSpeed: 1.8,
 
-  skyTurbidity: 3.4,
+  skyTurbidity: 4.5,
   skyRayleigh: 1.45,
-  skyMieCoefficient: 0.012,
+  skyMieCoefficient: 0.02,
   skyMieDirectionalG: 0.99,
   skyShowSunDisc: true,
   skySunGlow: 80,
@@ -185,7 +184,7 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   cloudDensity: 0.56,
   cloudElevation: 0.05,
   flyCloudsVisible: true,
-  flyCloudsOpacity: 0.22,
+  flyCloudsOpacity: 1.25,
 
   dawnColor: '#dfccb6',
   duskColor: '#d9b898',
@@ -198,9 +197,9 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   fogEnabled: true,
   // Haze starts beyond the mid-ground meadow so the lawn and far hills stay green;
   // only the horizon tree line and distant hills soften into warm mist.
-  fogColor: '#d8d8cc',
-  fogNear: 220,
-  fogFar: 950,
+  fogColor: '#dfccb6',
+  fogNear: 70,
+  fogFar: 290,
   exposure: 0.92,
   toneMapping: 'ACESFilmic',
   envIntensity: 0.68,
@@ -224,11 +223,11 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
 
   hemiSkyColor: '#ffe6cc',
   hemiGroundColor: '#6b5442',
-  hemiIntensity: 1.05,
+  hemiIntensity: 1.38,
   ambientColor: '#ffffff',
   ambientIntensity: 0,
   fillColor: '#ffd0a0',
-  fillIntensity: 2.35,
+  fillIntensity: 3.14,
   fillX: 24,
   fillY: 21,
   fillZ: 34,
