@@ -24,9 +24,6 @@ import {
   type ToneMappingName,
 } from './facadeConfig'
 
-// The reference frames the pavilion at this point on the original flight.
-const OPENING_PROGRESS = 0.6
-
 const POST_TONE = {
   ACESFilmic: ToneMappingMode.ACES_FILMIC,
   Neutral: ToneMappingMode.NEUTRAL,
@@ -917,9 +914,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       } else if (cfg.mode === 'auto') {
         if (reduced) p = 1
         else if (cfg.overrideScroll) p = cfg.scrollPreview
-        // Enter at the pavilion overlook, retaining the original lens, lighting
-        // and curve for the remaining approach. Studio scrub still spans 0-1.
-        else p = THREE.MathUtils.lerp(OPENING_PROGRESS, 1, presented ? autoProgress(now) : 0)
+        else p = presented ? autoProgress(now) : 0
       }
 
       if (cfg.mode === 'orbit') {
@@ -943,16 +938,10 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           curveTgt.y,
           curveTgt.z + extra * 1.65 * settleWeight,
         )
-        // Portrait needs the full opening lens to keep both ends of the roof
-        // in frame. Blend back to the authored close-up as the camera settles.
-        const portrait = THREE.MathUtils.smoothstep(1 - camera.aspect, 0, 0.55)
-        const lensProgress = cfg.mode === 'auto' && !cfg.overrideScroll && mobile
-          ? THREE.MathUtils.lerp(p, (p - OPENING_PROGRESS) / (1 - OPENING_PROGRESS), portrait)
-          : p
         const fov = THREE.MathUtils.lerp(
           mobile ? cfg.fovMobile : cfg.fov,
           mobile ? cfg.fovMobileEnd : cfg.fovEnd,
-          lensProgress,
+          p,
         )
         // Opening aerial hero (p=0) keeps shift=0 so nothing drops off the bottom edge;
         // settled eye-level (p=1) shifts the horizon down to keep architectural verticals parallel.
