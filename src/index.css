@@ -609,6 +609,7 @@ figure {
   width: 50%;
   z-index: 0;
   background-color: var(--forest-deep);
+  background-origin: border-box;
   background-image: radial-gradient(
     ellipse 140% 72% at 100% 44%,
     rgba(28, 65, 52, 0.52) 0%,
