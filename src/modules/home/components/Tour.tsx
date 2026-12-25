@@ -1,4 +1,4 @@
-import { Facade, type GardenScene } from './CinematicHome'
+import { Facade } from './CinematicHome'
 import { animate } from 'animejs'
 import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
 import { useEffect, useRef, useState } from 'react'
@@ -26,9 +26,8 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
   const stage = useRef<HTMLDivElement>(null)
   const tour = useRef<HTMLAnchorElement>(null)
   const ambience = useRef<HTMLAudioElement>(null)
-  const flutterSound = useRef<HTMLAudioElement>(null)
   const [sound, setSound] = useState(false)
-  const [scene, setScene] = useState<GardenScene | null | undefined>(reducedMotion ? null : undefined)
+  const [scene, setScene] = useState<boolean | undefined>(reducedMotion ? false : undefined)
   const [progress, setProgress] = useState<number | null>(null)
   const loading = scene === undefined
   if (loading) preload('/models/aarambika-concept.glb', { as: 'fetch', crossOrigin: 'anonymous' })
@@ -38,7 +37,7 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
     root.classList.toggle('is-revealing', loading)
     if (loading) {
       window.scrollTo({ top: 0, behavior: 'instant' })
-      const timer = window.setTimeout(() => setScene(null), 30000)
+      const timer = window.setTimeout(() => setScene(false), 30000)
       return () => {
         window.clearTimeout(timer)
         root.classList.remove('is-revealing')
@@ -49,15 +48,12 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
 
   useEffect(() => {
     const garden = ambience.current!
-    const birds = flutterSound.current!
     garden.volume = .45
-    birds.volume = .65
     if (!sound) return
     let inView = true
     const sync = () => {
       if (document.hidden || !inView || document.querySelector('dialog[open]')) {
         garden.pause()
-        birds.pause()
       } else {
         garden.play().catch(error => { if (error.name !== 'AbortError') setSound(false) })
       }
@@ -76,7 +72,6 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
       dialog.disconnect()
       document.removeEventListener('visibilitychange', sync)
       garden.pause()
-      birds.pause()
     }
   }, [sound])
   useEffect(() => {
@@ -89,21 +84,9 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
 
   return <section className="hero dark" id="top">
     <div ref={stage} className="hero-stage" data-loading={loading}>
-      <div className={scene === null ? 'hero-scene garden-still' : 'hero-scene'}>
-        {scene !== null && <Facade onReady={setScene} onProgress={setProgress} />}
+      <div className={scene === false ? 'hero-scene garden-still' : 'hero-scene'}>
+        {scene !== false && <Facade onReady={setScene} onProgress={setProgress} />}
       </div>
-      {scene && <button className="garden-flight" aria-label="Release birds in the garden"
-        onClick={event => {
-          const box = event.currentTarget.getBoundingClientRect()
-          const x = event.detail ? 2 * (event.clientX - box.left) / box.width - 1 : -.25
-          const y = event.detail ? 1 - 2 * (event.clientY - box.top) / box.height : 0
-          scene.release(x, y)
-          if (sound && flutterSound.current) {
-            const clip = flutterSound.current
-            clip.currentTime = 0
-            clip.play().catch(() => { /* Bird flight works even when playback is blocked. */ })
-          }
-        }}><span>Release birds</span></button>}
       <div className="hero-shade" />
       <div className="hero-content">
 
@@ -123,11 +106,10 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
         Explore the venue <ArrowDownRight size={18} />
       </a>
       {!reducedMotion && <GardenReveal loading={loading} progress={progress} skip={() => {
-        setScene(null)
+        setScene(false)
         requestAnimationFrame(() => tour.current?.focus({ preventScroll: true }))
       }} />}
       <audio ref={ambience} src="/audio/garden-loop.mp3" loop preload="none" />
-      <audio ref={flutterSound} src="/audio/wings.mp3" preload={sound ? 'auto' : 'none'} />
       <button className="garden-sound" aria-label="Garden sound" aria-pressed={sound} inert={loading}
         onClick={() => setSound(value => !value)}>
         {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}

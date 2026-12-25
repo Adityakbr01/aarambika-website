@@ -60,52 +60,17 @@ export function gardenBirds(scene: THREE.Scene) {
     flock.visible = true
   }
   launch(true)
-  // A separate near flock leaves the distant birds on their original flight path.
-  const nearby = new THREE.InstancedMesh(geometry, material, 6)
-  nearby.visible = false
-  nearby.frustumCulled = false
-  scene.add(nearby)
-  const origin = new THREE.Vector3()
-  const bird = new THREE.Object3D()
-  const paths = Array.from({length: 6}, () => new THREE.Vector3())
-  let age = 0
-  function release(camera: THREE.PerspectiveCamera, x: number, y: number) {
-    origin.set(x,y,.5).unproject(camera).sub(camera.position).normalize()
-      .multiplyScalar(6).add(camera.position)
-    const direction = x > 0 ? -1 : 1
-    paths.forEach((path,i) => {
-      path.set(direction * random(.8,3.8), 1.4 + i*.46, random(-4,-1.5))
-        .applyQuaternion(camera.quaternion)
-    })
-    age = 0
-    nearby.visible = true
-  }
   let enabled = true
   function setVisible(v: boolean) {
     enabled = v
     if (!v) {
       flock.visible = false
-      nearby.visible = false
     } else if (wait <= 0) {
       flock.visible = true
     }
   }
   function update(dt: number) {
     if (!enabled) return
-    if (nearby.visible) {
-      age += dt
-      paths.forEach((path,i) => {
-        const t = Math.max(0,age-i*.035)
-        bird.position.copy(origin).addScaledVector(path,t)
-        bird.position.y += t*t*.83
-        bird.rotation.set(0,Math.atan2(-path.z,path.x),.45)
-        bird.scale.setScalar(.21*Math.min(1,t*12))
-        bird.updateMatrix()
-        nearby.setMatrixAt(i,bird.matrix)
-      })
-      nearby.instanceMatrix.needsUpdate = true
-      if (age > 4) nearby.visible = false
-    }
     material.time += dt
     if (!flock.visible) {
       wait -= dt
@@ -118,5 +83,5 @@ export function gardenBirds(scene: THREE.Scene) {
       wait = random(1,6)
     }
   }
-  return { update, release, setVisible }
+  return { update, setVisible }
 }

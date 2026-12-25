@@ -882,56 +882,30 @@ figure {
 }
 [data-loading='false'] :is(.crest-lotus, .arrival-line__fill) { animation-play-state: paused; }
 
-.hero-stage[data-loading='false'] :is(.hero-content > *, .tour-link, .garden-flight span) {
+.hero-stage[data-loading='false'] :is(.hero-content > *, .tour-link) {
   animation: garden-arrive 1s 0.45s var(--ease) backwards;
 }
 
-.garden-flight {
+.garden-sound {
   position: absolute;
-  inset: 0;
-  z-index: 2;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
-
-.garden-flight:focus-visible {
-  outline-offset: -5px;
-}
-
-.garden-sound, .garden-flight span {
+  bottom: 14px;
+  left: var(--gutter);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
   color: var(--ivory);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .18em;
   text-transform: uppercase;
-}
-
-.garden-sound {
-  font-size: 12px;
-  z-index: 3;
   transition: opacity 0.55s 0.45s var(--ease), color 0.25s var(--ease), visibility 0s;
 }
 
 .hero-stage[data-loading='true'] .garden-sound {
   opacity: 0;
   visibility: hidden;
-  pointer-events: none;
-}
-
-.garden-sound, .garden-flight span {
-  position: absolute;
-  bottom: 14px;
-  left: var(--gutter);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-}
-
-.garden-flight span {
-  left: calc(var(--gutter) + 152px);
-  z-index: 2;
   pointer-events: none;
 }
 
@@ -943,9 +917,9 @@ figure {
   .arrival-crest { width: 72px; }
   .arrival-name { font-size: clamp(2.45rem, 11vw, 3.2rem); }
   .garden-curtain__frame { inset: 14px; }
-  .garden-sound { left: auto; right: var(--gutter); bottom: 0; }
-  .garden-flight span { left: var(--gutter); bottom: 0; }
-  .garden-sound, .garden-flight span {
+  .garden-sound {
+    left: auto;
+    right: var(--gutter);
     bottom: max(4px, env(safe-area-inset-bottom));
   }
 }

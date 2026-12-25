@@ -72,7 +72,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     onProgressRef.current = onProgress
   }, [onProgress])
 
-  useEffect(() => { if (failed) onReady?.(null) }, [failed, onReady])
+  useEffect(() => { if (failed) onReady?.(false) }, [failed, onReady])
 
   useEffect(() => {
     const el = host.current
@@ -952,7 +952,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
         renderer.domElement.style.opacity = '1'
         // Start sky dive right as the sanctuary doors part so users never miss the descent.
         autoStart = performance.now() + 350
-        onReady?.({ release: (x,y) => fly.release(camera,x,y) })
+        onReady?.(true)
       }
     }
     draw(performance.now())

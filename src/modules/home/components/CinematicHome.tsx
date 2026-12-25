@@ -1,10 +1,9 @@
 import { lazy, Suspense, useEffect } from 'react'
 
-export type GardenScene = { release: (x: number, y: number) => void }
-export type SceneProps = { onReady?: (scene: GardenScene | null) => void; onProgress?: (fraction: number | null) => void }
+export type SceneProps = { onReady?: (ready: boolean) => void; onProgress?: (fraction: number | null) => void }
 
 function Still({ onReady }: SceneProps) {
-  useEffect(() => { onReady?.(null) }, [onReady])
+  useEffect(() => { onReady?.(false) }, [onReady])
   return <div className="hero-scene garden-still" />
 }
 
