@@ -90,6 +90,97 @@ function distToSegment(
   return Math.hypot(px - (ax + vx * t), pz - (az + vz * t))
 }
 
+interface MountainRingSpec {
+  radius: number
+  depth: number
+  peakHeight: number
+  baseY: number
+  seed: number
+  baseColor: string
+  peakColor: string
+  segments?: number
+  rows?: number
+}
+
+/**
+ * Procedural distant mountain ring (polar heightfield) built purely from geometry —
+ * no external assets. Heights peak along the ring's mid-radius with deterministic
+ * ridged silhouettes and a lower pass along the sunrise azimuth so the sun stays visible.
+ */
+function createMountainRingGeometry(spec: MountainRingSpec): THREE.BufferGeometry {
+  const segments = spec.segments ?? 256
+  const rows = spec.rows ?? 12
+  const rnd = mulberry32(spec.seed)
+  // Rounded peaks around the ring give natural overlapping ridge lines instead of
+  // spiky cusps; a couple of low, wide bumps keep the saddles from looking empty.
+  const peaks: Array<{ ang: number; width: number; amp: number }> = []
+  for (let i = 0; i < 22; i++) {
+    peaks.push({
+      ang: (i / 22) * Math.PI * 2 + (rnd() - 0.5) * 0.24,
+      width: 0.1 + rnd() * 0.17,
+      amp: 0.45 + rnd() * 0.55,
+    })
+  }
+  const heightFactor = (ang: number): number => {
+    let v = 0.16 + 0.08 * Math.sin(ang * 3 + spec.seed) + 0.04 * Math.sin(ang * 7 - spec.seed * 0.5)
+    for (const p of peaks) {
+      let d = Math.abs(ang - p.ang)
+      if (d > Math.PI) d = Math.PI * 2 - d
+      const g = Math.exp(-(d * d) / (2 * p.width * p.width))
+      if (g * p.amp > v) v = g * p.amp
+    }
+    let dSun = Math.abs(ang - SUN_ANGLE)
+    if (dSun > Math.PI) dSun = Math.PI * 2 - dSun
+    const sunPass = THREE.MathUtils.lerp(0.16, 1.0, THREE.MathUtils.smoothstep(dSun, 0.18, 0.66))
+    return Math.min(1, v) * sunPass
+  }
+
+  const positions: number[] = []
+  const colors: number[] = []
+  const indices: number[] = []
+  const baseC = new THREE.Color(spec.baseColor)
+  const peakC = new THREE.Color(spec.peakColor)
+  const sunC = new THREE.Color('#f0c896')
+  const c = new THREE.Color()
+  const cols = segments + 1
+  for (let row = 0; row <= rows; row++) {
+    const t = row / rows
+    const radial = spec.radius + (t - 0.5) * spec.depth
+    // Skew the crest slightly toward the outer edge so the inner slope is a long,
+    // readable rise from the forest belt instead of a wall.
+    const crestT = Math.pow(t, 0.82)
+    const ridge = Math.pow(Math.sin(Math.PI * crestT), 1.15)
+    for (let col = 0; col < cols; col++) {
+      const ang = (col / segments) * Math.PI * 2
+      const detail = 0.93 + 0.07 * Math.sin(ang * 17 + t * 4.1 + spec.seed * 0.001)
+      const h = spec.peakHeight * heightFactor(ang) * ridge * detail
+      positions.push(Math.cos(ang) * radial, spec.baseY + h, Math.sin(ang) * radial)
+      const elevation = THREE.MathUtils.clamp(h / (spec.peakHeight * 0.72), 0, 1)
+      c.copy(baseC).lerp(peakC, elevation)
+      let dSun = Math.abs(ang - SUN_ANGLE)
+      if (dSun > Math.PI) dSun = Math.PI * 2 - dSun
+      c.lerp(sunC, THREE.MathUtils.smoothstep(dSun, 0.2, 1.0) * 0.05)
+      colors.push(c.r, c.g, c.b)
+    }
+  }
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < segments; col++) {
+      const a = row * cols + col
+      const b = a + 1
+      const d = a + cols
+      const e = d + 1
+      indices.push(a, d, b, b, d, e)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  geo.computeBoundingSphere()
+  return geo
+}
+
 interface FloraPrototype {
   name: string
   parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }>
@@ -287,6 +378,40 @@ export function createGardenEnvironment(
   terrain.receiveShadow = true
   group.add(terrain)
 
+  // Layered hazy mountain ranges filling the distant horizon (procedural, fog-independent).
+  const mountainsGroup = new THREE.Group()
+  mountainsGroup.name = 'aarambika-mountain-ranges'
+  group.add(mountainsGroup)
+  const mountainSpecs: MountainRingSpec[] = [
+    {
+      radius: 252, depth: 120, peakHeight: 31, baseY: groundY - 5, seed: 4411,
+      baseColor: '#c2b096', peakColor: '#5f7059', segments: 240, rows: 16,
+    },
+    {
+      radius: 360, depth: 150, peakHeight: 54, baseY: groundY - 6, seed: 8823,
+      baseColor: '#cdbba2', peakColor: '#8b9583', segments: 256, rows: 16,
+    },
+    {
+      radius: 470, depth: 170, peakHeight: 86, baseY: groundY - 8, seed: 1297,
+      baseColor: '#d7c6ae', peakColor: '#acb1a4', segments: 256, rows: 16,
+    },
+  ]
+  for (const spec of mountainSpecs) {
+    const geo = trackGeo(createMountainRingGeometry(spec))
+    const mat = trackMat(
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        fog: false,
+        side: THREE.DoubleSide,
+        depthWrite: true,
+        toneMapped: true,
+      }),
+    )
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.frustumCulled = false
+    mountainsGroup.add(mesh)
+  }
+
   // Extend the GLB road strip smoothly left & right toward the forested horizon.
   const roadSet = pbr.getSet('cobblestone')
   const roadMat = trackMat(
@@ -403,15 +528,45 @@ export function createGardenEnvironment(
     })
   }
 
-  // Dense natural tropical forest scatter filling the estate vista out to R = 138m.
+  // Dense natural tropical forest belt wrapping the estate out to R = 232m.
+  // Far scatter relies mostly on the lighter existing GLB broadleaf prototypes so
+  // the horizon reads as continuous woodland without exploding the triangle budget.
   let attempts = 0
-  const maxAttempts = 1200
-  while (
-    attempts < maxAttempts &&
-    bigTreeSpots.length + palmSpots.length + islandTreeSpots.length + smallTreeSpots.length < 185
-  ) {
+  const maxAttempts = 6000
+  const treeCaps = { big: 56, palm: 150, island: 150, small: 34 }
+  const totalScattered = () =>
+    bigTreeSpots.length + palmSpots.length + islandTreeSpots.length + smallTreeSpots.length
+  const addScatter = (kind: keyof typeof treeCaps, x: number, y: number, z: number, yaw: number, s: number): boolean => {
+    const spots = kind === 'big' ? bigTreeSpots
+      : kind === 'palm' ? palmSpots
+      : kind === 'island' ? islandTreeSpots
+      : smallTreeSpots
+    if (spots.length >= treeCaps[kind]) return false
+    spots.push({ x, y, z, yaw, sx: s, sy: s * (0.9 + rng() * 0.24), sz: s })
+    return true
+  }
+  const nearOrder: Array<Array<keyof typeof treeCaps>> = [
+    ['palm', 'island', 'big', 'small'],
+    ['island', 'palm', 'big', 'small'],
+    ['island', 'big', 'palm', 'small'],
+    ['big', 'island', 'palm', 'small'],
+    ['small', 'island', 'palm', 'big'],
+  ]
+  const farOrder: Array<Array<keyof typeof treeCaps>> = [
+    ['island', 'palm', 'big'],
+    ['palm', 'island', 'big'],
+    ['island', 'big', 'palm'],
+  ]
+  while (attempts < maxAttempts && totalScattered() < 390) {
     attempts++
-    const r = 21 + Math.pow(rng(), 0.72) * 116
+    // Concentrate the belt close to the estate where the aerial camera actually sees
+    // it, then thin out into the misted outer woodland.
+    const band = rng()
+    const r = band < 0.52
+      ? 27 + rng() * 78
+      : band < 0.84
+        ? 105 + rng() * 70
+        : 175 + rng() * 65
     const ang = rng() * Math.PI * 2
     const x = Math.cos(ang) * r
     const z = Math.sin(ang) * r
@@ -424,22 +579,33 @@ export function createGardenEnvironment(
     const sf = sunScaleFactor(x, z)
     const yaw = rng() * Math.PI * 2
     const roll = rng()
-
-    if (roll < 0.24 && bigTreeSpots.length < 44) {
-      const s = (0.85 + rng() * 0.42) * sf
-      bigTreeSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.92 + rng() * 0.18), sz: s })
-    } else if (roll < 0.44 && palmSpots.length < 36) {
-      const s = (0.92 + rng() * 0.45) * sf
-      palmSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.95 + rng() * 0.2), sz: s })
-    } else if (roll < 0.76 && islandTreeSpots.length < 62) {
-      const s = (1.05 + rng() * 0.75) * sf
-      islandTreeSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.9 + rng() * 0.25), sz: s })
-    } else if (smallTreeSpots.length < 44) {
-      const s = (0.95 + rng() * 0.6) * sf
-      smallTreeSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.9 + rng() * 0.22), sz: s })
+    // Scale distant trees up slightly so the canopy still reads from the aerial view.
+    const stretch = 1 + THREE.MathUtils.smoothstep(r, 85, 230) * 0.5
+    const baseScale = (0.92 + rng() * 0.5) * sf * stretch
+    const order = r >= 135
+      ? farOrder[Math.floor(roll * farOrder.length)]
+      : nearOrder[Math.floor(roll * nearOrder.length)]
+    for (const kind of order) {
+      if (addScatter(kind, x, y, z, yaw, baseScale)) break
     }
   }
 
+  {
+    const all = [...bigTreeSpots, ...palmSpots, ...islandTreeSpots, ...smallTreeSpots]
+    const bands = [0, 0, 0, 0, 0]
+    for (const p of all) {
+      const rr = Math.hypot(p.x, p.z)
+      bands[rr < 60 ? 0 : rr < 105 ? 1 : rr < 150 ? 2 : rr < 200 ? 3 : 4]++
+    }
+    console.log('[garden-debug] trees ' + JSON.stringify({
+      attempts,
+      big: bigTreeSpots.length,
+      palm: palmSpots.length,
+      island: islandTreeSpots.length,
+      small: smallTreeSpots.length,
+      bands,
+    }))
+  }
   const bigTreesGroup = new THREE.Group()
   const palmsGroup = new THREE.Group()
   const islandTreesGroup = new THREE.Group()
@@ -472,6 +638,14 @@ export function createGardenEnvironment(
   if (protoPalm) createRealInstancedGroup(palmsGroup, protoPalm, palmSpots, true, trackInst, palmMeshes)
   if (protoIslandTree) createRealInstancedGroup(islandTreesGroup, protoIslandTree, islandTreeSpots, false, trackInst, islandTreeMeshes)
   if (protoSmallTree) createRealInstancedGroup(smallTreesGroup, protoSmallTree, smallTreeSpots, true, trackInst, smallTreeMeshes)
+  console.log('[garden-debug] built ' + JSON.stringify({
+    big: bigTreeMeshes.map(m => [m.count, m.visible, m.parent?.name, m.frustumCulled]),
+    palm: palmMeshes.map(m => [m.count, m.visible, m.parent?.name]),
+    island: islandTreeMeshes.map(m => [m.count, m.parent?.name]),
+    small: smallTreeMeshes.map(m => [m.count, m.parent?.name]),
+    sampleFar: palmSpots.slice(12, 16).map(p => [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1), +p.sx.toFixed(2)]),
+    sampleIslandFar: islandTreeSpots.slice(5, 9).map(p => [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1), +p.sx.toFixed(2)]),
+  }))
 
   // Real sculpted understory shrubs & tropical plants lining road verges & garden borders.
   const shrub02Spots: Placement[] = []
@@ -752,7 +926,10 @@ export function createGardenEnvironment(
   let lastGrassRepeat = 68
 
   const setOptions = (opts: Partial<GardenEnvironmentOptions>) => {
-    if (opts.terrainVisible !== undefined) terrain.visible = opts.terrainVisible
+    if (opts.terrainVisible !== undefined) {
+      terrain.visible = opts.terrainVisible
+      mountainsGroup.visible = opts.terrainVisible
+    }
     if (opts.grassColor !== undefined) terrainMat.color.set(opts.grassColor)
     if (opts.grassRoughness !== undefined) terrainMat.roughness = opts.grassRoughness
     if (opts.grassRepeat !== undefined && opts.grassRepeat !== lastGrassRepeat) {
