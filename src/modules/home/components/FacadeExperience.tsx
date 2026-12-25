@@ -111,7 +111,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     el.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.1, 1200)
+    const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.1, 2000)
     // Keep the direct MSAA path on small screens and GPUs without floating-point targets.
     const post = el.clientWidth >= 960 && renderer.extensions.has('EXT_color_buffer_float')
     const composer = post ? new EffectComposer(renderer, {
@@ -161,7 +161,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
 
     // Official Three.js physical Preetham Rayleigh+Mie Sky with Beer-powder clouds & optical solar disc.
     const skyObj = new Sky()
-    skyObj.scale.setScalar(900)
+    skyObj.scale.setScalar(1400)
     // Expose live uniforms for solar disc intensity & HDR clamp so Bloom gives a clean halo, never a whiteout.
     skyObj.material.fragmentShader = skyObj.material.fragmentShader
       .replace(
@@ -202,12 +202,12 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     const flyClouds: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; baseOpacity: number; baseX: number; speed: number }> = []
     const cloudCardDefs: Array<[THREE.Texture, number, number, number, number, number, number, number]> = [
       // [tex, x, y, z, width, height, opacity, driftSpeed]
-      [cloudsBack, -28, 19.5, 30, 38, 15, 0.34, 0.16],
-      [cloudsFront, -11, 20.8, 28, 34, 14, 0.30, -0.14],
-      [cloudsBack, -26, 15.2, 24, 30, 12, 0.24, 0.12],
-      [cloudsFront, -8, 16.5, 22, 32, 13, 0.22, -0.11],
-      [cloudsBack, -42, 22.0, 12, 48, 18, 0.26, 0.09],
-      [cloudsFront, -16, 26.5, -18, 56, 20, 0.22, 0.08],
+      // Flank the high sky softly outside the direct opening camera sightline so the
+      // pavilion, meadow and closer mountains stay crisp without a cream veil.
+      [cloudsBack, -44, 28.0, 26, 36, 14, 0.18, 0.16],
+      [cloudsFront, 12, 29.0, 22, 32, 13, 0.16, -0.14],
+      [cloudsBack, -38, 24.5, 18, 28, 11, 0.14, 0.12],
+      [cloudsFront, 16, 25.0, 16, 28, 11, 0.12, -0.11],
     ]
     for (const [tex, cx, cy, cz, cw, ch, op, speed] of cloudCardDefs) {
       const mat = new THREE.MeshBasicMaterial({
@@ -265,12 +265,12 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     const shadowSize = el.clientWidth < 820 ? 1024 : 2048
     sun.shadow.mapSize.set(shadowSize, shadowSize)
     Object.assign(sun.shadow.camera, {
-      left: -24,
-      right: 24,
-      top: 18,
-      bottom: -15,
+      left: -56,
+      right: 56,
+      top: 46,
+      bottom: -42,
       near: 1,
-      far: 160,
+      far: 200,
     })
     sun.shadow.bias = cfg.shadowBias
     sun.shadow.normalBias = cfg.shadowNormalBias
@@ -291,16 +291,16 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     // Aerial-to-facade centripetal CatmullRomCurve3 descent keeping horizon, sun & forest in frame.
     const posPoints = [
       new THREE.Vector3(cfg.camStartX, cfg.camStartY, cfg.camStartZ),
-      new THREE.Vector3(-19.4, 16.2, 34.5),
-      new THREE.Vector3(-16.2, 9.6, 28.0),
-      new THREE.Vector3(-14.0, 4.6, 22.8),
+      new THREE.Vector3(-18.9, 17.0, 44.5),
+      new THREE.Vector3(-16.5, 11.4, 34.8),
+      new THREE.Vector3(-14.2, 5.8, 26.2),
       new THREE.Vector3(cfg.camEndX, cfg.camEndY, cfg.camEndZ),
     ]
     const tgtPoints = [
       new THREE.Vector3(cfg.targetX, cfg.targetY, cfg.targetZ),
-      new THREE.Vector3(-1.4, 3.6, 3.4),
-      new THREE.Vector3(-1.7, 3.0, 4.4),
-      new THREE.Vector3(-1.9, 2.35, 5.2),
+      new THREE.Vector3(-1.6, 8.7, 4.1),
+      new THREE.Vector3(-1.75, 6.2, 4.7),
+      new THREE.Vector3(-1.9, 3.7, 5.3),
       new THREE.Vector3(cfg.targetEndX, cfg.targetEndY, cfg.targetEndZ),
     ]
     const posCurve = new THREE.CatmullRomCurve3(posPoints, false, 'centripetal', 0.5)
@@ -760,8 +760,8 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     fPost.add(cfg, 'envIntensity', 0, 2.5, 0.05).name('HDRI Reflections').onChange(onChange)
     fPost.add(cfg, 'fogEnabled').name('Fog Enabled').onChange(onChange)
     fPost.addColor(cfg, 'fogColor').name('Fog Color').onChange(onChange)
-    fPost.add(cfg, 'fogNear', 5, 200, 1).name('Fog Near').onChange(onChange)
-    fPost.add(cfg, 'fogFar', 30, 550, 5).name('Fog Far').onChange(onChange)
+    fPost.add(cfg, 'fogNear', 5, 300, 1).name('Fog Near').onChange(onChange)
+    fPost.add(cfg, 'fogFar', 30, 800, 5).name('Fog Far').onChange(onChange)
     fPost.addColor(cfg, 'dawnColor').name('Dawn BG').onChange(onChange)
     fPost.addColor(cfg, 'duskColor').name('Dusk BG').onChange(onChange)
     fPost.close()
@@ -818,15 +818,32 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     fSave.add(saveActions, 'importJSON').name('Import JSON')
     fSave.add(saveActions, 'resetDefaults').name('Reset Defaults')
 
+    let lastViewW = 0
+    let lastViewH = 0
+    let lastShift = 0
+    let currentShift = 0
+    const applyViewOffset = (shift: number, force = false): boolean => {
+      const w = el.clientWidth
+      const h = el.clientHeight || 1
+      if (!w) return false
+      if (!force && Math.abs(shift - lastShift) <= 0.0005 && w === lastViewW && h === lastViewH) return false
+      lastViewW = w
+      lastViewH = h
+      lastShift = shift
+      camera.aspect = w / h
+      if (shift < 0.0005) camera.clearViewOffset()
+      else camera.setViewOffset(w, h, 0, -h * shift, w, h)
+      return true
+    }
+
     const resize = () => {
       const w = el.clientWidth
       const h = el.clientHeight || 1
       if (composer) composer.setSize(w, h)
       else renderer.setSize(w, h)
-      // Shift the horizon down while keeping the vertical pillars parallel.
-      const shift = w < 700 ? .095 : .188
-      if (w) camera.setViewOffset(w,h,0,-h*shift,w,h)
+      camera.aspect = w / h
       camera.fov = w < 700 ? cfg.fovMobile : cfg.fov
+      applyViewOffset(currentShift, true)
       camera.updateProjectionMatrix()
     }
     const observer = new ResizeObserver(resize)
@@ -878,6 +895,8 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       }
 
       if (cfg.mode === 'orbit') {
+        currentShift = 0
+        if (applyViewOffset(0)) camera.updateProjectionMatrix()
         controls.update()
       } else {
         const mobile = el.clientWidth < 700
@@ -901,9 +920,26 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           mobile ? cfg.fovMobileEnd : cfg.fovEnd,
           p,
         )
-        if (Math.abs(camera.fov - fov) > 0.001) {
+        // Opening aerial hero (p=0) keeps shift=0 so nothing drops off the bottom edge;
+        // settled eye-level (p=1) shifts the horizon down to keep architectural verticals parallel.
+        const shift = THREE.MathUtils.lerp(0, mobile ? 0.095 : 0.14, p)
+        currentShift = shift
+        const projChanged = applyViewOffset(shift)
+        if (Math.abs(camera.fov - fov) > 0.001 || projChanged) {
           camera.fov = fov
           camera.updateProjectionMatrix()
+        }
+        const dbg = (globalThis as unknown as { __fd?: number }).__fd ?? 0
+        if (now - dbg > 3500) {
+          ;(globalThis as unknown as { __fd?: number }).__fd = now
+          camera.updateMatrixWorld(true)
+          const dir = new THREE.Vector3()
+          camera.getWorldDirection(dir)
+          const ndc = (x: number, y: number, z: number) => {
+            const v = new THREE.Vector3(x, y, z).project(camera)
+            return `${x.toFixed(1)},${y.toFixed(1)},${z.toFixed(1)}=>(${v.x.toFixed(2)},${v.y.toFixed(2)})`
+          }
+          console.log('[cam]', camera.position.toArray().map((v) => +v.toFixed(2)).join(','), 'dir', dir.toArray().map((v) => +v.toFixed(3)).join(','), 'fov', +fov.toFixed(1), 'camFov', +camera.fov.toFixed(1), 'aspect', +camera.aspect.toFixed(3), 'canvas', el.clientWidth, el.clientHeight, '|', ndc(0, 0, 0), ndc(-4, 0, 13), ndc(0, 100, 600), ndc(-1.5, 9, 6))
         }
       }
 

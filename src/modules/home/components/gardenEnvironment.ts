@@ -59,8 +59,8 @@ const SUN_ANGLE = Math.atan2(-46.2, 72.5)
  */
 function sampleTerrainHeight(x: number, z: number, groundY: number): number {
   const r = Math.hypot(x, z)
-  if (r <= 62) return groundY - 0.05
-  const ramp = THREE.MathUtils.smoothstep(r, 62, 185)
+  if (r <= 72) return groundY - 0.015
+  const ramp = THREE.MathUtils.smoothstep(r, 72, 235)
   const angle = Math.atan2(z, x)
   let dSun = Math.abs(angle - SUN_ANGLE)
   if (dSun > Math.PI) dSun = Math.PI * 2 - dSun
@@ -71,7 +71,7 @@ function sampleTerrainHeight(x: number, z: number, groundY: number): number {
     Math.sin(x * 0.031 - z * 0.024) * 2.4 +
     Math.cos(r * 0.022) * 1.4 +
     4.6
-  return groundY - 0.05 + Math.max(0, wave) * ramp * sunSaddle
+  return groundY - 0.015 + Math.max(0, wave) * ramp * sunSaddle
 }
 
 /** Distance from point (px, pz) to line segment (ax, az)-(bx, bz). */
@@ -90,96 +90,24 @@ function distToSegment(
   return Math.hypot(px - (ax + vx * t), pz - (az + vz * t))
 }
 
-interface MountainRingSpec {
-  radius: number
-  depth: number
-  peakHeight: number
-  baseY: number
-  seed: number
-  baseColor: string
-  peakColor: string
-  segments?: number
-  rows?: number
-}
-
 /**
- * Procedural distant mountain ring (polar heightfield) built purely from geometry —
- * no external assets. Heights peak along the ring's mid-radius with deterministic
- * ridged silhouettes and a lower pass along the sunrise azimuth so the sun stays visible.
+ * Real ready-made distant mountain range (Innerscene "Mountain range", CC0 public domain,
+ * `/models/mountain-range.glb`, 6 km painted alpine terrain) repeated in a ring around
+ * the estate beyond the procedural terrain plane so the horizon reads as real mountains.
  */
-function createMountainRingGeometry(spec: MountainRingSpec): THREE.BufferGeometry {
-  const segments = spec.segments ?? 256
-  const rows = spec.rows ?? 12
-  const rnd = mulberry32(spec.seed)
-  // Rounded peaks around the ring give natural overlapping ridge lines instead of
-  // spiky cusps; a couple of low, wide bumps keep the saddles from looking empty.
-  const peaks: Array<{ ang: number; width: number; amp: number }> = []
-  for (let i = 0; i < 22; i++) {
-    peaks.push({
-      ang: (i / 22) * Math.PI * 2 + (rnd() - 0.5) * 0.24,
-      width: 0.1 + rnd() * 0.17,
-      amp: 0.45 + rnd() * 0.55,
-    })
-  }
-  const heightFactor = (ang: number): number => {
-    let v = 0.16 + 0.08 * Math.sin(ang * 3 + spec.seed) + 0.04 * Math.sin(ang * 7 - spec.seed * 0.5)
-    for (const p of peaks) {
-      let d = Math.abs(ang - p.ang)
-      if (d > Math.PI) d = Math.PI * 2 - d
-      const g = Math.exp(-(d * d) / (2 * p.width * p.width))
-      if (g * p.amp > v) v = g * p.amp
-    }
-    let dSun = Math.abs(ang - SUN_ANGLE)
-    if (dSun > Math.PI) dSun = Math.PI * 2 - dSun
-    const sunPass = THREE.MathUtils.lerp(0.16, 1.0, THREE.MathUtils.smoothstep(dSun, 0.18, 0.66))
-    return Math.min(1, v) * sunPass
-  }
-
-  const positions: number[] = []
-  const colors: number[] = []
-  const indices: number[] = []
-  const baseC = new THREE.Color(spec.baseColor)
-  const peakC = new THREE.Color(spec.peakColor)
-  const sunC = new THREE.Color('#f0c896')
-  const c = new THREE.Color()
-  const cols = segments + 1
-  for (let row = 0; row <= rows; row++) {
-    const t = row / rows
-    const radial = spec.radius + (t - 0.5) * spec.depth
-    // Skew the crest slightly toward the outer edge so the inner slope is a long,
-    // readable rise from the forest belt instead of a wall.
-    const crestT = Math.pow(t, 0.82)
-    const ridge = Math.pow(Math.sin(Math.PI * crestT), 1.15)
-    for (let col = 0; col < cols; col++) {
-      const ang = (col / segments) * Math.PI * 2
-      const detail = 0.93 + 0.07 * Math.sin(ang * 17 + t * 4.1 + spec.seed * 0.001)
-      const h = spec.peakHeight * heightFactor(ang) * ridge * detail
-      positions.push(Math.cos(ang) * radial, spec.baseY + h, Math.sin(ang) * radial)
-      const elevation = THREE.MathUtils.clamp(h / (spec.peakHeight * 0.72), 0, 1)
-      c.copy(baseC).lerp(peakC, elevation)
-      let dSun = Math.abs(ang - SUN_ANGLE)
-      if (dSun > Math.PI) dSun = Math.PI * 2 - dSun
-      c.lerp(sunC, THREE.MathUtils.smoothstep(dSun, 0.2, 1.0) * 0.05)
-      colors.push(c.r, c.g, c.b)
-    }
-  }
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < segments; col++) {
-      const a = row * cols + col
-      const b = a + 1
-      const d = a + cols
-      const e = d + 1
-      indices.push(a, d, b, b, d, e)
-    }
-  }
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  geo.computeBoundingSphere()
-  return geo
-}
+const MOUNTAIN_ASSET_URL = '/models/mountain-range.glb'
+// Closer, taller alpine ring enclosing the horizon while keeping foothills >= 150m from estate
+// and the optical sun corridor (azimuth ~327°, elev 16.7°) cleanly above Tile 7's ridge.
+const MOUNTAIN_TILES: Array<{ ang: number; mid: number; scale: number }> = [
+  { ang: 0.15, mid: 515, scale: 0.128 },
+  { ang: 0.94, mid: 525, scale: 0.132 },
+  { ang: 1.72, mid: 505, scale: 0.126 },
+  { ang: 2.51, mid: 530, scale: 0.134 },
+  { ang: 3.29, mid: 515, scale: 0.128 },
+  { ang: 4.08, mid: 520, scale: 0.124 },
+  { ang: 4.86, mid: 495, scale: 0.134 },
+  { ang: 5.65, mid: 520, scale: 0.118 },
+]
 
 interface FloraPrototype {
   name: string
@@ -195,9 +123,20 @@ interface FloraPrototype {
 function extractPrototype(gltfRoot: THREE.Object3D, nodeName: string): FloraPrototype | null {
   gltfRoot.updateWorldMatrix(true, true)
   let target: THREE.Object3D | null = null
+  // The source GLB duplicates meshes with Blender-style suffixes ("Big tree.003"),
+  // so prefer an exact name match and otherwise fall back to the base name.
   gltfRoot.traverse((o) => {
     if (!target && o.name === nodeName) target = o
   })
+  if (!target) {
+    // GLTFLoader sanitises node names ('Big tree' -> 'Big_tree') and the source GLB
+    // duplicates meshes with suffixes ('Big_tree.003'), so match on a normalised key.
+    const norm = (n: string) => n.replace(/\.\d+$/, '').replace(/[\s_]+/g, ' ').trim().toLowerCase()
+    const want = norm(nodeName)
+    gltfRoot.traverse((o) => {
+      if (!target && norm(o.name) === want) target = o
+    })
+  }
   if (!target) return null
   const found: THREE.Object3D = target
 
@@ -342,6 +281,8 @@ export function createGardenEnvironment(
   }
   const tiledClone = (src: THREE.Texture, rx: number, ry: number): THREE.Texture => {
     const tex = src.clone()
+    tex.wrapS = THREE.RepeatWrapping
+    tex.wrapT = THREE.RepeatWrapping
     tex.repeat.set(rx, ry)
     tex.anisotropy = aniso
     if (tex.image) tex.needsUpdate = true
@@ -349,70 +290,197 @@ export function createGardenEnvironment(
     return tex
   }
 
-  // ==================== 1. Seamless Rolling Horizon Terrain (Real Poly Haven Grass PBR) ====================
+  // ==================== 1. Seamless Rolling Horizon Terrain (Unified with GLB Lawn Grass PBR) ====================
   const grassSet = pbr.getSet('grass')
-  const terrainGeo = trackGeo(new THREE.PlaneGeometry(840, 840, 64, 64))
+  let lawnMap: THREE.Texture = grassSet.map
+  let lawnNormal: THREE.Texture = grassSet.normalMap
+  let lawnRough: THREE.Texture = grassSet.roughnessMap
+  let foundGlbLawn = false
+  gltfRoot.traverse((o) => {
+    if (foundGlbLawn || !(o instanceof THREE.Mesh)) return
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    for (const m of mats) {
+      if (m instanceof THREE.MeshStandardMaterial && m.name === 'Lawn grass' && m.map) {
+        lawnMap = m.map
+        if (m.normalMap) lawnNormal = m.normalMap
+        if (m.roughnessMap) lawnRough = m.roughnessMap
+        foundGlbLawn = true
+        break
+      }
+    }
+  })
+
+  const terrainGeo = trackGeo(new THREE.PlaneGeometry(840, 840, 128, 128))
   terrainGeo.rotateX(-Math.PI / 2)
   const tPos = terrainGeo.attributes.position
+  const tCol = new Float32Array(tPos.count * 3)
   for (let i = 0; i < tPos.count; i++) {
     const x = tPos.getX(i)
     const z = tPos.getZ(i)
+    const r = Math.hypot(x, z)
     tPos.setY(i, sampleTerrainHeight(x, z, groundY))
+    // Subtle lush emerald variation that fades to exact 1.0 across the GLB lawn boundary so no seam shows.
+    const patchFade = THREE.MathUtils.smoothstep(r, 56, 115)
+    const patch =
+      (Math.sin(x * 0.043 + 1.7) * Math.cos(z * 0.037 - 0.8) * 0.5 +
+        Math.sin(x * 0.11 - z * 0.07 + 0.3) * 0.25 +
+        Math.sin(x * 0.019 + z * 0.021) * 0.25) *
+      patchFade
+    const lum = 0.94 + patch * 0.06
+    const tintR = lum * (1 - patch * 0.02)
+    const tintG = lum * (1 + patch * 0.02)
+    const tintB = lum * (1 - patch * 0.01)
+    tCol[i * 3] = THREE.MathUtils.lerp(1.0, tintR, patchFade)
+    tCol[i * 3 + 1] = THREE.MathUtils.lerp(1.0, tintG, patchFade)
+    tCol[i * 3 + 2] = THREE.MathUtils.lerp(1.0, tintB, patchFade)
   }
+  terrainGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3))
+  // Compute normals strictly from the smooth rolling terrain BEFORE the hidden interior tuck
+  // so no artificial bevel crease catches sunlight along the GLB lawn perimeter.
   terrainGeo.computeVertexNormals()
+  for (let i = 0; i < tPos.count; i++) {
+    const x = tPos.getX(i)
+    const z = tPos.getZ(i)
+    const tx = THREE.MathUtils.smoothstep(49 - Math.abs(x + 0.75), 0, 12)
+    const tz = THREE.MathUtils.smoothstep(38 - Math.abs(z - 4.25), 0, 12)
+    const tuck = tx * tz
+    if (tuck > 0) tPos.setY(i, tPos.getY(i) - 0.04 * tuck)
+  }
+  tPos.needsUpdate = true
 
   const terrainMat = trackMat(
     new THREE.MeshStandardMaterial({
-      // Gentle tint matching the GLB Lawn grass (#94a17c) so the lawn edge dissolves seamlessly.
-      color: '#9aa780',
-      map: tiledClone(grassSet.map, 68, 68),
-      normalMap: tiledClone(grassSet.normalMap, 68, 68),
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      roughnessMap: tiledClone(grassSet.roughnessMap, 68, 68),
+      // Neutral base; FacadeExperience tints terrain + GLB lawn together with `grassColor`.
+      color: '#ffffff',
+      vertexColors: true,
+      map: tiledClone(lawnMap, 200, 200),
+      normalMap: tiledClone(lawnNormal, 200, 200),
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: tiledClone(lawnRough, 200, 200),
       roughness: 1.0,
       metalness: 0,
-      envMapIntensity: 0.38,
+      envMapIntensity: 0.42,
     }),
   )
+  // Dual-scale rotated world-space blend: matches GLB lawn's ~2.05m tile 1:1 near the border
+  // and blends rotated macro samples far out to eliminate visible tiling grids and moiré.
+  terrainMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorldPos;')
+      .replace(
+        '#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorldPos;')
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec2 tDetailUv = vTerrainWorldPos.xz / 2.05;
+          vec2 tMacroUv = mat2(0.8, -0.6, 0.6, 0.8) * (vTerrainWorldPos.xz / 14.5) + vec2(0.37, 0.19);
+          vec2 tFarUv = mat2(-0.5, -0.866, 0.866, -0.5) * (vTerrainWorldPos.xz / 37.0) + vec2(0.11, 0.63);
+          float tDist = length(vTerrainWorldPos.xz);
+          vec3 tDetail = texture2D(map, tDetailUv).rgb;
+          vec3 tMacro = texture2D(map, tMacroUv).rgb;
+          vec3 tFar = texture2D(map, tFarUv).rgb;
+          vec3 tGrass = mix(tDetail, tMacro, smoothstep(42.0, 125.0, tDist) * 0.48);
+          tGrass = mix(tGrass, tFar, smoothstep(95.0, 260.0, tDist) * 0.32);
+          float outerFade = smoothstep(55.0, 150.0, tDist);
+          float sunSide = clamp(dot(normalize(vTerrainWorldPos.xz + vec2(0.001)), normalize(vec2(74.0, -48.0))) * 0.5 + 0.5, 0.0, 1.0);
+          float coolTint = outerFade * mix(0.45, 1.0, sunSide);
+          tGrass *= mix(vec3(1.0), vec3(0.76, 0.88, 0.82), coolTint);
+          diffuseColor.rgb *= tGrass;
+        #endif`,
+      )
+  }
+  terrainMat.customProgramCacheKey = () => 'terrain-grass-dual-v2'
   const terrain = new THREE.Mesh(terrainGeo, terrainMat)
   terrain.receiveShadow = true
   group.add(terrain)
 
-  // Layered hazy mountain ranges filling the distant horizon (procedural, fog-independent).
+  // Real ready-made alpine mountain range ring beyond the terrain plane (CC0 GLB,
+  // lit with its baked normal map and soft aerial fill so ridges catch sunrise relief).
   const mountainsGroup = new THREE.Group()
-  mountainsGroup.name = 'aarambika-mountain-ranges'
+  mountainsGroup.name = 'aarambika-mountain-range'
   group.add(mountainsGroup)
-  const mountainSpecs: MountainRingSpec[] = [
-    {
-      radius: 252, depth: 120, peakHeight: 31, baseY: groundY - 5, seed: 4411,
-      baseColor: '#c2b096', peakColor: '#5f7059', segments: 240, rows: 16,
-    },
-    {
-      radius: 360, depth: 150, peakHeight: 54, baseY: groundY - 6, seed: 8823,
-      baseColor: '#cdbba2', peakColor: '#8b9583', segments: 256, rows: 16,
-    },
-    {
-      radius: 470, depth: 170, peakHeight: 86, baseY: groundY - 8, seed: 1297,
-      baseColor: '#d7c6ae', peakColor: '#acb1a4', segments: 256, rows: 16,
-    },
-  ]
-  for (const spec of mountainSpecs) {
-    const geo = trackGeo(createMountainRingGeometry(spec))
-    const mat = trackMat(
-      new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        fog: false,
-        side: THREE.DoubleSide,
-        depthWrite: true,
-        toneMapped: true,
-      }),
-    )
-    const mesh = new THREE.Mesh(geo, mat)
-    mesh.frustumCulled = false
-    mountainsGroup.add(mesh)
-  }
+  const mountainRng = mulberry32(7741)
+  new GLTFLoader()
+    .loadAsync(MOUNTAIN_ASSET_URL)
+    .then((gltf) => {
+      if (disposed) {
+        gltf.scene.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return
+          o.geometry.dispose()
+          for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.dispose()
+        })
+        return
+      }
+      gltf.scene.updateMatrixWorld(true)
+      // Reuse GLB geometry & normal map with a lit fog-free PBR material + soft emissive lift
+      // so shadowed flanks keep atmospheric depth instead of crushing black.
+      const paintedCache = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>()
+      const parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial }> = []
+      gltf.scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return
+        const src = (Array.isArray(o.material) ? o.material[0] : o.material) as THREE.MeshStandardMaterial
+        let painted = paintedCache.get(src)
+        if (!painted) {
+          const tint = src.color ? src.color.clone() : new THREE.Color('#ffffff')
+          tint.setRGB(tint.r * 1.04, tint.g * 1.03, tint.b * 0.98)
+          painted = trackMat(
+            new THREE.MeshStandardMaterial({
+              map: src.map ?? null,
+              normalMap: src.normalMap ?? null,
+              normalScale: new THREE.Vector2(1.0, 1.0),
+              color: tint,
+              emissive: new THREE.Color('#cfc9be'),
+              emissiveMap: src.map ?? null,
+              emissiveIntensity: 0.34,
+              roughness: 0.95,
+              metalness: 0,
+              envMapIntensity: 0.65,
+              side: THREE.FrontSide,
+              fog: false,
+              toneMapped: true,
+            }),
+          )
+          paintedCache.set(src, painted)
+          for (const tex of [src.map, src.normalMap, src.roughnessMap, src.metalnessMap, src.aoMap]) {
+            if (tex) ownClones.push(tex)
+          }
+          ownMats.push(src)
+        }
+        if (!ownGeos.includes(o.geometry)) ownGeos.push(o.geometry)
+        parts.push({ geometry: o.geometry, material: painted })
+      })
+      // Arrange full 6 km tiles in a ring so crest lines run around the horizon; lower baseY
+      // keeps the flat skirt safely buried beneath the terrain plane with zero z-fighting.
+      const baseY = groundY - 24
+      MOUNTAIN_TILES.forEach((tile, i) => {
+        const holder = new THREE.Group()
+        for (const part of parts) {
+          const mesh = new THREE.Mesh(part.geometry, part.material)
+          mesh.frustumCulled = false
+          mesh.matrixAutoUpdate = false
+          holder.add(mesh)
+        }
+        const r = tile.mid + (mountainRng() - 0.5) * 40
+        const s = tile.scale * (0.96 + mountainRng() * 0.08)
+        holder.scale.setScalar(s)
+        holder.position.set(Math.cos(tile.ang) * r, baseY, Math.sin(tile.ang) * r)
+        // Alternate tiles are turned half a turn so the repeated range never reads as a clone.
+        const flip = i % 2 === 1 ? Math.PI : 0
+        holder.rotation.y = -(tile.ang + Math.PI / 2) + flip + (mountainRng() - 0.5) * 0.16
+        holder.updateMatrixWorld(true)
+        holder.traverse((o) => {
+          if (o instanceof THREE.Mesh) o.updateMatrix()
+        })
+        mountainsGroup.add(holder)
+      })
+    })
+    .catch((err) => cfg.onAssetError?.(MOUNTAIN_ASSET_URL, err))
 
-  // Extend the GLB road strip smoothly left & right toward the forested horizon.
+  // Extend the GLB road strip smoothly left & right, conforming to terrain height so hills never bury it.
   const roadSet = pbr.getSet('cobblestone')
   const roadMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -426,16 +494,25 @@ export function createGardenEnvironment(
       envMapIntensity: 0.45,
     }),
   )
-  const roadGeo = trackGeo(new THREE.PlaneGeometry(118, 1.15, 16, 1))
-  roadGeo.rotateX(-Math.PI / 2)
-  const leftRoad = new THREE.Mesh(roadGeo, roadMat)
-  leftRoad.position.set(-111.5, groundY + 0.025, 14.585)
-  leftRoad.receiveShadow = true
-  group.add(leftRoad)
-  const rightRoad = new THREE.Mesh(roadGeo, roadMat)
-  rightRoad.position.set(110.2, groundY + 0.025, 14.585)
-  rightRoad.receiveShadow = true
-  group.add(rightRoad)
+  const buildRoadStrip = (centerX: number, centerZ: number) => {
+    const geo = trackGeo(new THREE.PlaneGeometry(118, 1.15, 32, 1))
+    geo.rotateX(-Math.PI / 2)
+    const rPos = geo.attributes.position
+    for (let i = 0; i < rPos.count; i++) {
+      const wx = rPos.getX(i) + centerX
+      const wz = rPos.getZ(i) + centerZ
+      const wy = Math.max(groundY + 0.025, sampleTerrainHeight(wx, wz, groundY) + 0.04)
+      rPos.setY(i, wy)
+    }
+    geo.computeVertexNormals()
+    const mesh = new THREE.Mesh(geo, roadMat)
+    mesh.position.set(centerX, 0, centerZ)
+    mesh.receiveShadow = true
+    group.add(mesh)
+    return mesh
+  }
+  const leftRoad = buildRoadStrip(-111.5, 14.585)
+  const rightRoad = buildRoadStrip(110.2, 14.585)
 
   // ==================== 2. Real Sculpted Flora Instanced from aarambika-concept.glb ====================
   const rng = mulberry32(20260425)
@@ -448,6 +525,8 @@ export function createGardenEnvironment(
   const protoShrub03 = extractPrototype(gltfRoot, 'shrub_03')
   const protoSorrel = extractPrototype(gltfRoot, 'shrub_sorrel_01')
   const protoTropical = extractPrototype(gltfRoot, 'Tropical plant')
+  const protoGrassBermuda = extractPrototype(gltfRoot, 'grass_bermuda_01')
+  const protoGrassMedium = extractPrototype(gltfRoot, 'grass_medium_02')
 
   const isTreeSafe = (x: number, z: number, minPad = 0): boolean => {
     // Keep pavilion & stone pavers apron completely clear.
@@ -458,8 +537,8 @@ export function createGardenEnvironment(
     if (z > 12.6 - minPad && z < 16.8 + minPad) return false
     // Avoid stacking right on top of the GLB's existing sculpted vegetation core.
     if (x > -20.2 && x < 24.8 && z > -13.2 && z < 14.2) return false
-    // Keep aerial camera descent corridor clear (from ~[-24,42] down to settled [-12.6,19.5]).
-    if (distToSegment(x, z, -24, 44, -12.6, 19.5) < 6.8 + minPad) return false
+    // Keep aerial camera descent corridor clear (from pulled-back [-21,56] down to settled [-12.6,19.5]).
+    if (distToSegment(x, z, -21, 56, -12.6, 19.5) < 6.8 + minPad) return false
     // Keep settled hero sightline from camera to pavilion/gable crystal clear.
     if (distToSegment(x, z, -12.6, 19.5, -1.5, 6.0) < 6.2 + minPad) return false
     return true
@@ -490,6 +569,12 @@ export function createGardenEnvironment(
     [32.2, 11.2, 0.9],
     [28.6, 18.8, 0.92],
     [35.4, 21.4, 0.96],
+    [22.5, -18.4, 1.08],
+    [34.0, -9.5, 1.02],
+    [-34.5, 8.2, 1.1],
+    [-38.2, -6.5, 1.14],
+    [40.5, 2.4, 0.98],
+    [29.0, 29.5, 0.95],
   ]
   for (const [x, z, s] of framingPalms) {
     const f = sunScaleFactor(x, z) * s
@@ -514,6 +599,11 @@ export function createGardenEnvironment(
     [9.5, -24.0, 0.88],
     [28.5, 19.6, 0.72],
     [35.5, 11.8, 0.78],
+    [22.5, -22.5, 0.94],
+    [37.2, -14.0, 0.96],
+    [-39.5, -14.5, 1.04],
+    [-42.0, 26.5, 0.98],
+    [42.5, 24.0, 0.9],
   ]
   for (const [x, z, s] of framingBigTrees) {
     const f = sunScaleFactor(x, z) * s
@@ -532,8 +622,8 @@ export function createGardenEnvironment(
   // Far scatter relies mostly on the lighter existing GLB broadleaf prototypes so
   // the horizon reads as continuous woodland without exploding the triangle budget.
   let attempts = 0
-  const maxAttempts = 6000
-  const treeCaps = { big: 56, palm: 150, island: 150, small: 34 }
+  const maxAttempts = 13000
+  const treeCaps = { big: 84, palm: 340, island: 230, small: 66 }
   const totalScattered = () =>
     bigTreeSpots.length + palmSpots.length + islandTreeSpots.length + smallTreeSpots.length
   const addScatter = (kind: keyof typeof treeCaps, x: number, y: number, z: number, yaw: number, s: number): boolean => {
@@ -553,20 +643,20 @@ export function createGardenEnvironment(
     ['small', 'island', 'palm', 'big'],
   ]
   const farOrder: Array<Array<keyof typeof treeCaps>> = [
-    ['island', 'palm', 'big'],
     ['palm', 'island', 'big'],
-    ['island', 'big', 'palm'],
+    ['palm', 'big', 'island'],
+    ['island', 'palm', 'big'],
   ]
-  while (attempts < maxAttempts && totalScattered() < 390) {
+  while (attempts < maxAttempts && totalScattered() < 720) {
     attempts++
-    // Concentrate the belt close to the estate where the aerial camera actually sees
-    // it, then thin out into the misted outer woodland.
+    // Band 1 packs the forest right beyond the lawn, band 2 builds the mid-distance
+    // woodland, band 3 thins into the misted horizon grove.
     const band = rng()
-    const r = band < 0.52
+    const r = band < 0.46
       ? 27 + rng() * 78
-      : band < 0.84
-        ? 105 + rng() * 70
-        : 175 + rng() * 65
+      : band < 0.8
+        ? 105 + rng() * 62
+        : 167 + rng() * 80
     const ang = rng() * Math.PI * 2
     const x = Math.cos(ang) * r
     const z = Math.sin(ang) * r
@@ -579,10 +669,10 @@ export function createGardenEnvironment(
     const sf = sunScaleFactor(x, z)
     const yaw = rng() * Math.PI * 2
     const roll = rng()
-    // Scale distant trees up slightly so the canopy still reads from the aerial view.
-    const stretch = 1 + THREE.MathUtils.smoothstep(r, 85, 230) * 0.5
+    // Scale distant trees up so the canopy still reads as a woodland line in the haze.
+    const stretch = 1 + THREE.MathUtils.smoothstep(r, 85, 240) * 0.85
     const baseScale = (0.92 + rng() * 0.5) * sf * stretch
-    const order = r >= 135
+    const order = r >= 150
       ? farOrder[Math.floor(roll * farOrder.length)]
       : nearOrder[Math.floor(roll * nearOrder.length)]
     for (const kind of order) {
@@ -590,22 +680,6 @@ export function createGardenEnvironment(
     }
   }
 
-  {
-    const all = [...bigTreeSpots, ...palmSpots, ...islandTreeSpots, ...smallTreeSpots]
-    const bands = [0, 0, 0, 0, 0]
-    for (const p of all) {
-      const rr = Math.hypot(p.x, p.z)
-      bands[rr < 60 ? 0 : rr < 105 ? 1 : rr < 150 ? 2 : rr < 200 ? 3 : 4]++
-    }
-    console.log('[garden-debug] trees ' + JSON.stringify({
-      attempts,
-      big: bigTreeSpots.length,
-      palm: palmSpots.length,
-      island: islandTreeSpots.length,
-      small: smallTreeSpots.length,
-      bands,
-    }))
-  }
   const bigTreesGroup = new THREE.Group()
   const palmsGroup = new THREE.Group()
   const islandTreesGroup = new THREE.Group()
@@ -636,16 +710,8 @@ export function createGardenEnvironment(
 
   if (protoBigTree) createRealInstancedGroup(bigTreesGroup, protoBigTree, bigTreeSpots, true, trackInst, bigTreeMeshes)
   if (protoPalm) createRealInstancedGroup(palmsGroup, protoPalm, palmSpots, true, trackInst, palmMeshes)
-  if (protoIslandTree) createRealInstancedGroup(islandTreesGroup, protoIslandTree, islandTreeSpots, false, trackInst, islandTreeMeshes)
+  if (protoIslandTree) createRealInstancedGroup(islandTreesGroup, protoIslandTree, islandTreeSpots, true, trackInst, islandTreeMeshes)
   if (protoSmallTree) createRealInstancedGroup(smallTreesGroup, protoSmallTree, smallTreeSpots, true, trackInst, smallTreeMeshes)
-  console.log('[garden-debug] built ' + JSON.stringify({
-    big: bigTreeMeshes.map(m => [m.count, m.visible, m.parent?.name, m.frustumCulled]),
-    palm: palmMeshes.map(m => [m.count, m.visible, m.parent?.name]),
-    island: islandTreeMeshes.map(m => [m.count, m.parent?.name]),
-    small: smallTreeMeshes.map(m => [m.count, m.parent?.name]),
-    sampleFar: palmSpots.slice(12, 16).map(p => [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1), +p.sx.toFixed(2)]),
-    sampleIslandFar: islandTreeSpots.slice(5, 9).map(p => [+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1), +p.sx.toFixed(2)]),
-  }))
 
   // Real sculpted understory shrubs & tropical plants lining road verges & garden borders.
   const shrub02Spots: Placement[] = []
@@ -689,6 +755,67 @@ export function createGardenEnvironment(
   if (protoShrub03) createRealInstancedGroup(shrubsGroup, protoShrub03, shrub03Spots, false, trackInst, shrub03Meshes)
   if (protoSorrel) createRealInstancedGroup(shrubsGroup, protoSorrel, sorrelSpots, false, trackInst, sorrelMeshes)
   if (protoTropical) createRealInstancedGroup(shrubsGroup, protoTropical, tropicalSpots, false, trackInst, tropicalMeshes)
+
+  // ==================== 2b. Real Meadow Ground Cover (mid-distance grass & scrub) ====================
+  // Fills the open terrain between the lawn edge and the forest belt with instanced
+  // GLB grass clumps and low scrub, so the middle distance reads as living meadow
+  // rather than bare ground. Cheap prototypes only (268–1790 tris per instance).
+  const meadowGroup = new THREE.Group()
+  meadowGroup.name = 'aarambika-meadow-cover'
+  group.add(meadowGroup)
+  const meadowGrassSpots: Placement[] = []
+  const meadowMediumSpots: Placement[] = []
+  const meadowShrubSpots: Placement[] = []
+  const meadowSorrelSpots: Placement[] = []
+  const meadowCaps = { grass: 1800, medium: 420, shrub: 300, sorrel: 300 }
+  const meadowTotal = () =>
+    meadowGrassSpots.length + meadowMediumSpots.length + meadowShrubSpots.length + meadowSorrelSpots.length
+  let coverAttempts = 0
+  while (coverAttempts < 14000 && meadowTotal() < 2820) {
+    coverAttempts++
+    const band = rng()
+    const r = band < 0.55
+      ? 28 + rng() * 94
+      : band < 0.85
+        ? 122 + rng() * 65
+        : 187 + rng() * 80
+    const ang = rng() * Math.PI * 2
+    const x = Math.cos(ang) * r
+    const z = Math.sin(ang) * r
+    if (!isTreeSafe(x, z, 0.6)) continue
+    // Keep the south lawn approach open in the same way as the tree scatter.
+    if (z > 16.5 && z < 26 && x > -16 && x < 18) continue
+    const y = sampleTerrainHeight(x, z, groundY)
+    const yaw = rng() * Math.PI * 2
+    // Grow cover toward the horizon so clumps still read at distance.
+    const stretch = 1 + THREE.MathUtils.smoothstep(r, 70, 200) * 0.55
+    const roll = rng()
+    if (roll < 0.64) {
+      if (meadowGrassSpots.length >= meadowCaps.grass) continue
+      const s = (1.5 + rng() * 1.5) * stretch
+      meadowGrassSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.85 + rng() * 0.4), sz: s })
+    } else if (roll < 0.78) {
+      if (meadowMediumSpots.length >= meadowCaps.medium) continue
+      const s = (1.4 + rng() * 1.4) * stretch
+      meadowMediumSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.85 + rng() * 0.4), sz: s })
+    } else if (roll < 0.9) {
+      if (meadowShrubSpots.length >= meadowCaps.shrub) continue
+      const s = (2.2 + rng() * 2.6) * stretch
+      meadowShrubSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.85 + rng() * 0.35), sz: s })
+    } else {
+      if (meadowSorrelSpots.length >= meadowCaps.sorrel) continue
+      const s = (1.8 + rng() * 2.2) * stretch
+      meadowSorrelSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.85 + rng() * 0.35), sz: s })
+    }
+  }
+  const meadowGrassMeshes: THREE.InstancedMesh[] = []
+  const meadowMediumMeshes: THREE.InstancedMesh[] = []
+  const meadowShrubMeshes: THREE.InstancedMesh[] = []
+  const meadowSorrelMeshes: THREE.InstancedMesh[] = []
+  if (protoGrassBermuda) createRealInstancedGroup(meadowGroup, protoGrassBermuda, meadowGrassSpots, false, trackInst, meadowGrassMeshes)
+  if (protoGrassMedium) createRealInstancedGroup(meadowGroup, protoGrassMedium, meadowMediumSpots, false, trackInst, meadowMediumMeshes)
+  if (protoShrub03) createRealInstancedGroup(meadowGroup, protoShrub03, meadowShrubSpots, false, trackInst, meadowShrubMeshes)
+  if (protoSorrel) createRealInstancedGroup(meadowGroup, protoSorrel, meadowSorrelSpots, false, trackInst, meadowSorrelMeshes)
 
   // ==================== 3. Real Downloaded Poly Haven 3D Props (Async GLTF Load) ====================
   const propLoader = new GLTFLoader()
@@ -929,6 +1056,7 @@ export function createGardenEnvironment(
     if (opts.terrainVisible !== undefined) {
       terrain.visible = opts.terrainVisible
       mountainsGroup.visible = opts.terrainVisible
+      meadowGroup.visible = opts.terrainVisible
     }
     if (opts.grassColor !== undefined) terrainMat.color.set(opts.grassColor)
     if (opts.grassRoughness !== undefined) terrainMat.roughness = opts.grassRoughness

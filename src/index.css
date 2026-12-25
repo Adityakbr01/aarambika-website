@@ -887,42 +887,10 @@ figure {
   animation: garden-arrive 1s 0.45s var(--ease) backwards;
 }
 
-.garden-sound {
-  position: absolute;
-  bottom: 14px;
-  left: var(--gutter);
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  color: var(--ivory);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .18em;
-  text-transform: uppercase;
-  transition: opacity 0.55s 0.45s var(--ease), color 0.25s var(--ease), visibility 0s;
-}
-
-.hero-stage[data-loading='true'] .garden-sound {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.garden-sound:hover {
-  color: var(--champagne);
-}
-
 @media (max-width: 820px), (max-height: 620px) {
   .arrival-crest { width: 72px; }
   .arrival-name { font-size: clamp(2.45rem, 11vw, 3.2rem); }
   .garden-curtain__frame { inset: 14px; }
-  .garden-sound {
-    left: auto;
-    right: var(--gutter);
-    bottom: max(4px, env(safe-area-inset-bottom));
-  }
 }
 
 @media (max-height: 560px) {
@@ -955,7 +923,7 @@ figure {
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(0deg, #04150fe6, #07171138 29%, transparent 51%),
+    linear-gradient(0deg, #04150fcc, #07171128 22%, transparent 40%),
     linear-gradient(55deg, #071711db, transparent 57%),
     linear-gradient(#08191266, transparent 23%);
 }
@@ -1015,8 +983,8 @@ figure {
 }
 
 @media (max-width: 820px) {
-  .hero-content { bottom: 22%; }
-  .tour-link { left: var(--gutter); right: auto; bottom: 6%; }
+  .hero-content { bottom: 12.5%; }
+  .tour-link { left: var(--gutter); right: auto; bottom: 3.5%; }
   .tour-link svg:first-child { bottom: 0; right: -76px; }
   .tour-link:is(:hover,:focus-visible) svg:first-child { translate: 10px -12px; }
 }

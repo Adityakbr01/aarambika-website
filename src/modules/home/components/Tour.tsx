@@ -2,7 +2,7 @@ import { Facade } from './CinematicHome'
 import { animate } from 'animejs'
 import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
 import { useEffect, useRef, useState } from 'react'
-import { Volume2, VolumeX, ArrowDownRight, ArrowUpRight, Check, Minus, Plus, Sun, Moon } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Check, Minus, Plus, Sun, Moon } from 'lucide-react'
 import { DAY, ENTRANCES, FACADE, FACILITIES, FAQS, FOUNTAIN, GATE, NIGHT, OVERVIEW, SITE_META } from '../../../constant/site'
 import { preload } from 'react-dom'
 import { GardenReveal } from './GardenReveal'
@@ -23,10 +23,7 @@ export function Hero() {
 
 function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
   const wings = useRef<SVGGElement>(null)
-  const stage = useRef<HTMLDivElement>(null)
   const tour = useRef<HTMLAnchorElement>(null)
-  const ambience = useRef<HTMLAudioElement>(null)
-  const [sound, setSound] = useState(false)
   const [scene, setScene] = useState<boolean | undefined>(reducedMotion ? false : undefined)
   const [progress, setProgress] = useState<number | null>(null)
   const loading = scene === undefined
@@ -47,34 +44,6 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
   }, [loading])
 
   useEffect(() => {
-    const garden = ambience.current!
-    garden.volume = .45
-    if (!sound) return
-    let inView = true
-    const sync = () => {
-      if (document.hidden || !inView || document.querySelector('dialog[open]')) {
-        garden.pause()
-      } else {
-        garden.play().catch(error => { if (error.name !== 'AbortError') setSound(false) })
-      }
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting
-      sync()
-    })
-    observer.observe(stage.current!)
-    const dialog = new MutationObserver(sync)
-    dialog.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] })
-    document.addEventListener('visibilitychange', sync)
-    sync()
-    return () => {
-      observer.disconnect()
-      dialog.disconnect()
-      document.removeEventListener('visibilitychange', sync)
-      garden.pause()
-    }
-  }, [sound])
-  useEffect(() => {
     if (reducedMotion || !wings.current) return
     const flutter = animate(wings.current, {
       scaleX: [1, 0.38, 1, 0.55, 1], duration: 850, loopDelay: 1600, loop: true, ease: 'inOutSine',
@@ -83,7 +52,7 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
   }, [reducedMotion])
 
   return <section className="hero dark" id="top">
-    <div ref={stage} className="hero-stage" data-loading={loading}>
+    <div className="hero-stage" data-loading={loading}>
       <div className={scene === false ? 'hero-scene garden-still' : 'hero-scene'}>
         {scene !== false && <Facade onReady={setScene} onProgress={setProgress} />}
       </div>
@@ -109,12 +78,6 @@ function GardenStage({ reducedMotion }: { reducedMotion: boolean }) {
         setScene(false)
         requestAnimationFrame(() => tour.current?.focus({ preventScroll: true }))
       }} />}
-      <audio ref={ambience} src="/audio/garden-loop.mp3" loop preload="none" />
-      <button className="garden-sound" aria-label="Garden sound" aria-pressed={sound} inert={loading}
-        onClick={() => setSound(value => !value)}>
-        {sound ? <Volume2 size={17} /> : <VolumeX size={17} />}
-        Sound {sound ? 'on' : 'off'}
-      </button>
 
     </div>
   </section>

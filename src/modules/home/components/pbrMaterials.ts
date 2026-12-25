@@ -20,6 +20,8 @@ export interface PbrUpgradeHandle {
 }
 
 const PBR_PATHS: Record<PbrKind, { diff: string; nor: string; rough: string }> = {
+  // Real CC0 lush meadow grass (ambientCG "Grass 004", 1K PBR), colour-graded to
+  // match the GLB lawn's vivid green so the terrain blends into the lawn edge.
   grass: {
     diff: '/textures/pbr/grass_ground_Diffuse.jpg',
     nor: '/textures/pbr/grass_ground_nor_gl.jpg',
@@ -69,7 +71,7 @@ function configureTexture(
 }
 
 /**
- * Loads real CC0 Poly Haven 1K photographic PBR texture sets from `/textures/pbr/`.
+ * Loads real CC0 1K photographic PBR texture sets (Poly Haven + ambientCG) from `/textures/pbr/`.
  * Each set is cached and loaded at most once, with a clean `dispose()` handle.
  */
 export function createPbrLibrary(maxAniso: number): PbrUpgradeHandle {
@@ -235,9 +237,9 @@ export function upgradeGltfPbr(
       mat.roughness = 0.9
       mat.envMapIntensity = 0.42
     } else if (name === 'Palm shade' || name === 'Palm leaf' || name === 'Palm light') {
-      // UV-less in GLB: waxy sunlit leaf cuticle sheen only.
-      mat.roughness = 0.48
-      mat.envMapIntensity = 0.82
+      // UV-less in GLB: matte foliage roughness avoids milky specular washout.
+      mat.roughness = 0.68
+      mat.envMapIntensity = 0.45
     } else if (BARK_RE.test(name)) {
       mat.envMapIntensity = 0.42
       if (!mat.roughnessMap) mat.roughness = 0.9
