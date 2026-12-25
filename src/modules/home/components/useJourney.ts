@@ -104,6 +104,26 @@ export function useJourney(root: RefObject<HTMLDivElement | null>, onRoom: (roof
         }, { rootMargin: '1200px 0px' })
         cameraObserver.observe(rooms)
       }
+      const garden = find('#details')
+      if (garden) {
+        const figures = garden.querySelectorAll<HTMLElement>(':scope > figure')
+        const copy = garden.querySelector<HTMLElement>(':scope > div')
+        const pics = garden.querySelectorAll<HTMLElement>('[data-frame] > [data-picture]')
+        const tl = gsap.timeline({
+          scrollTrigger: { trigger: garden, start: 'top bottom', end: 'bottom top', scrub: true },
+        })
+        if (!isMobile && figures.length === 2 && pics.length === 2) {
+          tl.fromTo(figures[0], { y: 44 }, { y: -44, ease: 'none' }, 0)
+            .fromTo(pics[0], { yPercent: -10, scale: 1.22 }, { yPercent: 10, scale: 1.22, ease: 'none' }, 0)
+            .fromTo(figures[1], { y: -48 }, { y: 48, ease: 'none' }, 0)
+            .fromTo(pics[1], { yPercent: 10, scale: 1.22 }, { yPercent: -10, scale: 1.22, ease: 'none' }, 0)
+          if (copy) tl.fromTo(copy, { y: -26 }, { y: 26, ease: 'none' }, 0)
+        } else {
+          pics.forEach(pic => {
+            tl.fromTo(pic, { yPercent: -9, scale: 1.2 }, { yPercent: 9, scale: 1.2, ease: 'none' }, 0)
+          })
+        }
+      }
       // Move the image inside each mask. Both dining layers must stay aligned
       // while the independent day/dusk wipe changes its clipping boundary.
       for (const photo of page.querySelectorAll(

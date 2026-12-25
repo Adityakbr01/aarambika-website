@@ -139,12 +139,12 @@ export function Facts() {
 
 export function Gardens() {
   return <section id="details" data-wrap className={clsx(styles.garden, sharedStyles.wrap, sharedStyles.section)}>
-    <figure><div data-frame data-drift className={sharedStyles.frame}><Picture src="/images/ref-well.jpeg" alt="A flowering canopy over a stone well" /></div><PhotoLabel src="/images/ref-well.jpeg" /></figure>
+    <figure><div data-frame className={sharedStyles.frame}><Picture src="/images/ref-well.jpeg" alt="A flowering canopy over a stone well" /></div><PhotoLabel src="/images/ref-well.jpeg" /></figure>
     <div><h2>A moment<br /><em>in the garden.</em></h2>
       <p>Follow the water to a quiet corner beneath the pergola, with space for up to 15 guests.</p>
       <a data-link className={sharedStyles.link} href="/gallery?category=gardens">View garden photos <ArrowUpRight /></a>
     </div>
-    <figure><div data-frame data-drift className={sharedStyles.frame}><Picture src={FOUNTAIN} alt="A carved fountain and water lilies" /></div><PhotoLabel src={FOUNTAIN} /></figure>
+    <figure><div data-frame className={sharedStyles.frame}><Picture src={FOUNTAIN} alt="A carved fountain and water lilies" /></div><PhotoLabel src={FOUNTAIN} /></figure>
   </section>
 }
 
