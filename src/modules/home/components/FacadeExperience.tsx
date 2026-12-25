@@ -125,10 +125,11 @@ void main() {
 }
 `
 
-export function FacadeExperience({ onReady }: SceneProps) {
+export function FacadeExperience({ onReady, onProgress }: SceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const section = useRef<HTMLElement>(null)
   const guiRef = useRef<GUI | null>(null)
+  const onProgressRef = useRef(onProgress)
   const [failed, setFailed] = useState(false)
   const [panelOpen, setPanelOpen] = useState(
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('studio'),
@@ -140,6 +141,10 @@ export function FacadeExperience({ onReady }: SceneProps) {
     setToast(msg)
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2200)
   }
+
+  useEffect(() => {
+    onProgressRef.current = onProgress
+  }, [onProgress])
 
   useEffect(() => { if (failed) onReady?.(null) }, [failed, onReady])
 
@@ -423,6 +428,7 @@ export function FacadeExperience({ onReady }: SceneProps) {
     let swing: ReturnType<typeof porchLanterns> | undefined
     let model: THREE.Object3D | undefined
     let autoStart = performance.now()
+    let lastPct = -1
     const draco = new DRACOLoader()
     draco.setDecoderPath('/draco/')
     draco.preload()
@@ -470,8 +476,17 @@ export function FacadeExperience({ onReady }: SceneProps) {
         }
       },
       event => {
-        if (!disposed && event.total) {
-          stage.parentElement?.style.setProperty('--download', String(event.loaded / event.total))
+        if (disposed) return
+        if (event.total > 0) {
+          const p = Math.min(1, Math.max(0, event.loaded / event.total))
+          stage.parentElement?.style.setProperty('--download', String(p))
+          const pct = Math.round(p * 100)
+          if (pct !== lastPct) {
+            lastPct = pct
+            onProgressRef.current?.(p)
+          }
+        } else {
+          onProgressRef.current?.(null)
         }
       },
       () => {
@@ -734,6 +749,8 @@ export function FacadeExperience({ onReady }: SceneProps) {
       else renderer.render(scene, camera)
       if (!presented) {
         presented = true
+        stage.parentElement?.style.setProperty('--download', '1')
+        onProgressRef.current?.(1)
         renderer.domElement.style.opacity = '1'
         autoStart = performance.now()
         onReady?.({ release: (x,y) => fly.release(camera,x,y) })

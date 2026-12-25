@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 
 export type GardenScene = { release: (x: number, y: number) => void }
-export type SceneProps = { onReady?: (scene: GardenScene | null) => void }
+export type SceneProps = { onReady?: (scene: GardenScene | null) => void; onProgress?: (fraction: number | null) => void }
 
 function Still({ onReady }: SceneProps) {
   useEffect(() => { onReady?.(null) }, [onReady])
