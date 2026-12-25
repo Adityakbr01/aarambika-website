@@ -1,10 +1,12 @@
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { createPbrLibrary, type PbrUpgradeHandle } from './pbrMaterials'
 
 export interface GardenEnvironmentConfig {
   groundY: number
   maxAniso?: number
   pbr?: PbrUpgradeHandle
+  onAssetError?: (url: string, err: unknown) => void
 }
 
 export interface GardenEnvironmentHandle {
@@ -12,7 +14,7 @@ export interface GardenEnvironmentHandle {
   dispose: () => void
 }
 
-/** Deterministic PRNG so layouts stay reproducible across reloads. */
+/** Deterministic PRNG so forest scatter stays reproducible across reloads. */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0
   return () => {
@@ -24,799 +26,654 @@ function mulberry32(seed: number): () => number {
   }
 }
 
-/** Curved tapered palm trunk extending from Y=0 to Y=1 (scaled per instance). */
-function createPalmTrunkGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(0.11, 0.24, 1, 8, 12, false)
-  geo.translate(0, 0.5, 0)
-  const pos = geo.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i)
-    const bend = y * y * 0.22
-    const ring = 1 + Math.sin(y * Math.PI * 24) * 0.045
-    pos.setX(i, pos.getX(i) * ring + bend)
-    pos.setZ(i, pos.getZ(i) * ring)
+/** Sun azimuth direction matching settled visible Three.js Sky sun `(72.5, 25.2, -46.2)`. */
+const SUN_ANGLE = Math.atan2(-46.2, 72.5)
+
+/**
+ * Shared height function for both the rolling horizon terrain mesh and tree grounding.
+ * Flat (`0.0`) inside `R <= 62m` so the GLB lawn, road, and near garden sit completely flush;
+ * gently rises into rolling tropical hills toward the atmospheric horizon (`R = 62..260m`).
+ */
+function sampleTerrainHeight(x: number, z: number, groundY: number): number {
+  const r = Math.hypot(x, z)
+  if (r <= 62) return groundY - 0.05
+  const ramp = THREE.MathUtils.smoothstep(r, 62, 185)
+  const angle = Math.atan2(z, x)
+  let dSun = Math.abs(angle - SUN_ANGLE)
+  if (dSun > Math.PI) dSun = Math.PI * 2 - dSun
+  // Keep a gentle saddle valley along the sun ray so the rising sun clears the hills cleanly.
+  const sunSaddle = THREE.MathUtils.lerp(0.32, 1.0, THREE.MathUtils.smoothstep(dSun, 0.14, 0.58))
+  const wave =
+    Math.sin(x * 0.017 + 0.6) * Math.cos(z * 0.015 - 0.4) * 5.2 +
+    Math.sin(x * 0.031 - z * 0.024) * 2.4 +
+    Math.cos(r * 0.022) * 1.4 +
+    4.6
+  return groundY - 0.05 + Math.max(0, wave) * ramp * sunSaddle
+}
+
+/** Distance from point (px, pz) to line segment (ax, az)-(bx, bz). */
+function distToSegment(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const vx = bx - ax
+  const vz = bz - az
+  const lenSq = vx * vx + vz * vz
+  const t = lenSq > 0 ? THREE.MathUtils.clamp(((px - ax) * vx + (pz - az) * vz) / lenSq, 0, 1) : 0
+  return Math.hypot(px - (ax + vx * t), pz - (az + vz * t))
+}
+
+interface FloraPrototype {
+  name: string
+  parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }>
+  localScale: THREE.Vector3
+  bottomY: number
+}
+
+/**
+ * Extracts real sculpted multi-primitive botanical prototypes directly from `gltfRoot`,
+ * preserving their exact GLB geometries, wind-patched PBR materials, and world proportions.
+ */
+function extractPrototype(gltfRoot: THREE.Object3D, nodeName: string): FloraPrototype | null {
+  gltfRoot.updateWorldMatrix(true, true)
+  let target: THREE.Object3D | null = null
+  gltfRoot.traverse((o) => {
+    if (!target && o.name === nodeName) target = o
+  })
+  if (!target) return null
+  const found: THREE.Object3D = target
+
+  const parts: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }> = []
+  const invTarget = new THREE.Matrix4().copy(found.matrixWorld).invert()
+  const relMat = new THREE.Matrix4()
+  const worldScale = new THREE.Vector3()
+  found.getWorldScale(worldScale)
+
+  let minY = Infinity
+  found.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return
+    const geo = child.geometry
+    const mat = Array.isArray(child.material) ? child.material[0] : child.material
+    if (!geo || !mat) return
+    parts.push({ geometry: geo, material: mat })
+
+    if (!geo.boundingBox) geo.computeBoundingBox()
+    if (geo.boundingBox) {
+      relMat.multiplyMatrices(invTarget, child.matrixWorld)
+      const bb = geo.boundingBox.clone().applyMatrix4(relMat)
+      if (bb.min.y < minY) minY = bb.min.y
+    }
+  })
+
+  if (parts.length === 0) return null
+  return {
+    name: nodeName,
+    parts,
+    localScale: worldScale,
+    bottomY: Number.isFinite(minY) ? minY : 0,
   }
-  geo.computeVertexNormals()
-  return geo
 }
 
-/** Arching ribbed coconut/areca palm frond starting at origin along +X. */
-function createPalmFrondGeometry(): THREE.BufferGeometry {
-  const segs = 10
-  const length = 3.25
-  const maxWidth = 0.62
-  const positions: number[] = []
-  const uvs: number[] = []
-  const indices: number[] = []
-
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs
-    const x = t * length
-    const archY = Math.sin(t * Math.PI * 0.85) * 0.62 - t * t * 1.18
-    const width = Math.sin(Math.pow(t, 0.72) * Math.PI) * maxWidth
-    const droop = width * 0.24
-
-    // Left leaflet edge, center spine rib, right leaflet edge
-    positions.push(x, archY - droop, -width)
-    positions.push(x, archY + 0.03, 0)
-    positions.push(x, archY - droop, width)
-
-    uvs.push(0, t, 0.5, t, 1, t)
-  }
-
-  for (let i = 0; i < segs; i++) {
-    const r = i * 3
-    const n = (i + 1) * 3
-    // Left wing
-    indices.push(r, r + 1, n, n, r + 1, n + 1)
-    // Right wing
-    indices.push(r + 1, r + 2, n + 1, n + 1, r + 2, n + 2)
-  }
-
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geo.setIndex(indices)
-  geo.computeVertexNormals()
-  return geo
+interface Placement {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  sx: number
+  sy: number
+  sz: number
 }
 
-/** Carved Bali stone pagoda lantern profile via LatheGeometry (total height ~0.94m). */
-function createStoneLanternBodyGeometry(): THREE.BufferGeometry {
-  const pts: THREE.Vector2[] = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.26, 0.0),
-    new THREE.Vector2(0.26, 0.09),
-    new THREE.Vector2(0.2, 0.13),
-    new THREE.Vector2(0.14, 0.17),
-    new THREE.Vector2(0.125, 0.44),
-    new THREE.Vector2(0.18, 0.48),
-    new THREE.Vector2(0.22, 0.51),
-    new THREE.Vector2(0.22, 0.54),
-    new THREE.Vector2(0.16, 0.55),
-    new THREE.Vector2(0.16, 0.69),
-    // Overhanging pagoda eaves
-    new THREE.Vector2(0.32, 0.72),
-    new THREE.Vector2(0.34, 0.75),
-    new THREE.Vector2(0.21, 0.84),
-    new THREE.Vector2(0.1, 0.9),
-    new THREE.Vector2(0.06, 0.93),
-    new THREE.Vector2(0.0, 0.97),
-  ]
-  const geo = new THREE.LatheGeometry(pts, 8)
-  geo.computeVertexNormals()
-  return geo
-}
+function createRealInstancedGroup(
+  parent: THREE.Group,
+  proto: FloraPrototype,
+  placements: Placement[],
+  castShadow: boolean,
+  trackInst: (m: THREE.InstancedMesh) => THREE.InstancedMesh,
+): void {
+  if (placements.length === 0) return
+  const dummy = new THREE.Object3D()
 
-/** Sculpted Bali terracotta planter urn profile via LatheGeometry (height ~0.68m). */
-function createPlanterUrnGeometry(): THREE.BufferGeometry {
-  const pts: THREE.Vector2[] = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.22, 0.0),
-    new THREE.Vector2(0.24, 0.05),
-    new THREE.Vector2(0.17, 0.1),
-    new THREE.Vector2(0.19, 0.16),
-    new THREE.Vector2(0.32, 0.34),
-    new THREE.Vector2(0.37, 0.49),
-    new THREE.Vector2(0.33, 0.6),
-    new THREE.Vector2(0.4, 0.66),
-    new THREE.Vector2(0.39, 0.7),
-    new THREE.Vector2(0.3, 0.68),
-    new THREE.Vector2(0.28, 0.58),
-    new THREE.Vector2(0.0, 0.56),
-  ]
-  const geo = new THREE.LatheGeometry(pts, 14)
-  geo.computeVertexNormals()
-  return geo
-}
-
-/** Gently organic flattened slate slab geometry for stepping stones. */
-function createSlateStoneGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(0.48, 0.52, 0.065, 7, 1)
-  const pos = geo.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i)
-    const z = pos.getZ(i)
-    const ang = Math.atan2(z, x)
-    const wobble = 1 + Math.sin(ang * 2.0 + 0.6) * 0.14 + Math.cos(ang * 3.0) * 0.07
-    pos.setX(i, x * wobble * 1.15)
-    pos.setZ(i, z * wobble * 0.88)
-  }
-  geo.translate(0, 0.032, 0)
-  geo.computeVertexNormals()
-  return geo
-}
-
-/** Adds subtle wind sway synced to FacadeExperience's shared `windTime` uniform. */
-function patchFoliageWind(
-  mat: THREE.MeshStandardMaterial,
-  windTime: { value: number },
-  amp: number,
-  speed: number,
-  key: string,
-) {
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uEnvWindTime = windTime
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uEnvWindTime;')
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         vec4 ewBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-         float ewReach = clamp(length(position.xz) * 0.35 + max(position.y, 0.0) * 0.45, 0.0, 1.0);
-         float ewPhase = uEnvWindTime * ${speed.toFixed(2)} + ewBase.x * 0.43 + ewBase.z * 0.37;
-         float ewSway = sin(ewPhase) * 0.72 + sin(ewPhase * 2.15 + 1.3) * 0.28;
-         transformed.x += ewSway * ${(amp * 0.8).toFixed(4)} * ewReach * ewReach;
-         transformed.y += cos(ewPhase * 1.1) * ${(amp * 0.45).toFixed(4)} * ewReach;
-         transformed.z += sin(ewPhase * 0.85 + 1.1) * ${(amp * 0.55).toFixed(4)} * ewReach * ewReach;`,
+  for (const part of proto.parts) {
+    const im = trackInst(new THREE.InstancedMesh(part.geometry, part.material, placements.length))
+    im.castShadow = castShadow
+    im.receiveShadow = true
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i]
+      const sy = proto.localScale.y * p.sy
+      dummy.position.set(p.x, p.y - proto.bottomY * sy, p.z)
+      dummy.rotation.set(0, p.yaw, 0)
+      dummy.scale.set(
+        proto.localScale.x * p.sx,
+        sy,
+        proto.localScale.z * p.sz,
       )
+      dummy.updateMatrix()
+      im.setMatrixAt(i, dummy.matrix)
+    }
+    im.instanceMatrix.needsUpdate = true
+    im.computeBoundingSphere()
+    parent.add(im)
   }
-  mat.customProgramCacheKey = () => `env-wind-${key}`
 }
 
 export function createGardenEnvironment(
   scene: THREE.Scene,
-  windTime: { value: number },
+  gltfRoot: THREE.Object3D,
+  _windTime: { value: number },
   cfg: GardenEnvironmentConfig,
 ): GardenEnvironmentHandle {
   const groundY = cfg.groundY
+  const aniso = Math.max(1, Math.min(8, cfg.maxAniso ?? 4))
   const ownsPbr = !cfg.pbr
-  const pbr = cfg.pbr ?? createPbrLibrary(cfg.maxAniso ?? 4)
+  const pbr = cfg.pbr ?? createPbrLibrary(aniso)
 
   const group = new THREE.Group()
   group.name = 'aarambika-garden-env'
   scene.add(group)
 
-  const geometries: THREE.BufferGeometry[] = []
-  const materials: THREE.Material[] = []
+  let disposed = false
+  const ownGeos: THREE.BufferGeometry[] = []
+  const ownMats: THREE.Material[] = []
+  const ownClones: THREE.Texture[] = []
   const instanced: THREE.InstancedMesh[] = []
-  const clonedTextures: THREE.Texture[] = []
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
-    geometries.push(g)
+    ownGeos.push(g)
     return g
   }
   const trackMat = <T extends THREE.Material>(m: T): T => {
-    materials.push(m)
+    ownMats.push(m)
     return m
   }
   const trackInst = (m: THREE.InstancedMesh): THREE.InstancedMesh => {
     instanced.push(m)
-    group.add(m)
     return m
   }
-  const tiledClone = (src: THREE.CanvasTexture, rx: number, ry: number): THREE.CanvasTexture => {
+  const tiledClone = (src: THREE.Texture, rx: number, ry: number): THREE.Texture => {
     const tex = src.clone()
     tex.repeat.set(rx, ry)
-    tex.needsUpdate = true
-    clonedTextures.push(tex)
+    tex.anisotropy = aniso
+    if (tex.image) tex.needsUpdate = true
+    ownClones.push(tex)
     return tex
   }
 
-  const rng = mulberry32(20260412)
-  const dummy = new THREE.Object3D()
-  const color = new THREE.Color()
-
-  const barkSet = pbr.getSet('bark')
-  const leafSet = pbr.getSet('tropicalLeaf')
-  const stoneSet = pbr.getSet('sandstone')
-  const slateSet = pbr.getSet('slate')
-  const terraSet = pbr.getSet('terracotta')
+  // ==================== 1. Seamless Rolling Horizon Terrain (Real Poly Haven Grass PBR) ====================
   const grassSet = pbr.getSet('grass')
+  const terrainGeo = trackGeo(new THREE.PlaneGeometry(840, 840, 64, 64))
+  terrainGeo.rotateX(-Math.PI / 2)
+  const tPos = terrainGeo.attributes.position
+  for (let i = 0; i < tPos.count; i++) {
+    const x = tPos.getX(i)
+    const z = tPos.getZ(i)
+    tPos.setY(i, sampleTerrainHeight(x, z, groundY))
+  }
+  terrainGeo.computeVertexNormals()
 
-  // 1. Expansive horizon ground apron so the estate never looks like a floating patch from Y=34.
-  const apronGeo = trackGeo(new THREE.CircleGeometry(178, 56))
-  apronGeo.rotateX(-Math.PI / 2)
-  const apronMat = trackMat(
+  const terrainMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#5f6d46',
-      map: tiledClone(grassSet.map, 34, 34),
-      normalMap: tiledClone(grassSet.normalMap, 34, 34),
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: tiledClone(grassSet.roughnessMap, 34, 34),
-      roughness: 1.0,
-      metalness: 0,
-      envMapIntensity: 0.35,
-    }),
-  )
-  const apron = new THREE.Mesh(apronGeo, apronMat)
-  apron.position.y = groundY - 0.055
-  apron.receiveShadow = true
-  group.add(apron)
-
-  // 2. Additional tall coconut / areca palms strictly in safe framing zones.
-  const palmSpots: Array<[number, number, number, number]> = [
-    // Left framing grove (X [-30..-16.5], Z [2..12.5] & [-30..-23.5], Z [17..28])
-    [-20.8, 10.6, 9.8, 0.5],
-    [-25.4, 8.2, 10.9, -0.35],
-    [-28.2, 4.6, 9.2, 0.9],
-    [-19.2, 4.1, 8.6, 0.25],
-    [-26.2, 20.8, 10.2, 1.3],
-    [-28.8, 25.4, 11.1, 0.8],
-    // Back-left depth
-    [-24.2, -11.8, 10.4, -0.6],
-    [-18.8, -15.4, 9.6, 0.15],
-    [-29.6, -15.8, 11.0, 0.45],
-    // Right lower garden depth (capped <= 8.2 so golden sun sky pocket stays unobstructed!)
-    [25.2, 6.4, 7.6, 2.3],
-    [29.8, 10.8, 8.1, 2.8],
-    [26.6, 17.6, 7.8, 2.0],
-    [33.8, 19.4, 8.0, 3.3],
-    [34.2, 4.2, 7.1, 2.55],
-  ]
-
-  const palmTrunkGeo = trackGeo(createPalmTrunkGeometry())
-  const palmTrunkMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#9c8670',
-      map: barkSet.map,
-      normalMap: barkSet.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: barkSet.roughnessMap,
-      roughness: 1.0,
-      envMapIntensity: 0.42,
-    }),
-  )
-  const palmTrunks = trackInst(new THREE.InstancedMesh(palmTrunkGeo, palmTrunkMat, palmSpots.length))
-  palmTrunks.castShadow = true
-  palmTrunks.receiveShadow = true
-
-  const frondGeo = trackGeo(createPalmFrondGeometry())
-  const frondMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      map: leafSet.map,
-      normalMap: leafSet.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: leafSet.roughnessMap,
-      roughness: 1.0,
-      envMapIntensity: 0.72,
-      side: THREE.DoubleSide,
-    }),
-  )
-  patchFoliageWind(frondMat, windTime, 0.16, 1.35, 'palm-frond')
-
-  const frondsPerPalm = 11
-  const palmFronds = trackInst(
-    new THREE.InstancedMesh(frondGeo, frondMat, palmSpots.length * frondsPerPalm),
-  )
-  palmFronds.castShadow = true
-  palmFronds.receiveShadow = true
-
-  const palmLeafPalette = ['#4b6935', '#5a783d', '#3e5930', '#668443']
-  let fi = 0
-  palmSpots.forEach(([x, z, height, yaw], i) => {
-    const scaleXZ = 0.85 + height * 0.025
-    dummy.position.set(x, groundY - 0.05, z)
-    dummy.rotation.set(0, yaw, 0)
-    dummy.scale.set(scaleXZ, height, scaleXZ)
-    dummy.updateMatrix()
-    palmTrunks.setMatrixAt(i, dummy.matrix)
-    color.set(i % 2 === 0 ? '#d8ccbe' : '#c6b6a2')
-    palmTrunks.setColorAt(i, color)
-
-    // Crown tip matches trunk bend (x = +0.22 * scaleXZ rotated by yaw).
-    const bendOffset = 0.22 * scaleXZ
-    const tipX = x + Math.cos(yaw) * bendOffset
-    const tipZ = z - Math.sin(yaw) * bendOffset
-    const tipY = groundY + height - 0.08
-
-    for (let f = 0; f < frondsPerPalm; f++) {
-      const fYaw = (f / frondsPerPalm) * Math.PI * 2 + (rng() - 0.5) * 0.28
-      const tier = f % 3
-      const pitch = tier === 0 ? 0.42 : tier === 1 ? 0.14 : -0.1
-      const frondScale = (0.78 + rng() * 0.34) * (height / 9.2)
-      dummy.position.set(tipX, tipY + tier * 0.05, tipZ)
-      dummy.rotation.set(0, fYaw, pitch)
-      dummy.scale.set(frondScale, frondScale, frondScale * (0.9 + rng() * 0.22))
-      dummy.updateMatrix()
-      palmFronds.setMatrixAt(fi, dummy.matrix)
-      color.set(palmLeafPalette[Math.floor(rng() * palmLeafPalette.length)])
-      palmFronds.setColorAt(fi, color)
-      fi++
-    }
-  })
-  palmTrunks.instanceMatrix.needsUpdate = true
-  if (palmTrunks.instanceColor) palmTrunks.instanceColor.needsUpdate = true
-  palmFronds.instanceMatrix.needsUpdate = true
-  if (palmFronds.instanceColor) palmFronds.instanceColor.needsUpdate = true
-
-  // 3. Layered broadleaf tropical canopy trees.
-  const canopyTrees: Array<[number, number, number, number]> = [
-    // Left framing grove
-    [-22.6, 5.8, 7.6, 3.1],
-    [-28.4, 9.6, 8.2, 3.4],
-    [-27.2, 22.8, 7.8, 3.0],
-    [-31.8, 17.6, 8.5, 3.5],
-    // Back-left depth
-    [-21.2, -12.6, 8.4, 3.5],
-    [-27.8, -19.2, 9.2, 3.8],
-    [-16.4, -18.8, 8.0, 3.3],
-    // Right lower garden depth (capped low so sky pocket above right roof stays wide open)
-    [24.4, 11.4, 5.9, 2.7],
-    [28.6, 15.8, 6.4, 2.9],
-    [32.4, 9.2, 6.8, 3.0],
-    [36.2, 16.4, 7.2, 3.1],
-    [24.0, 21.8, 5.4, 2.5],
-    [30.2, 23.6, 6.1, 2.8],
-  ]
-
-  const treeTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.34, 1, 7, 4))
-  treeTrunkGeo.translate(0, 0.5, 0)
-  const treeTrunks = trackInst(new THREE.InstancedMesh(treeTrunkGeo, palmTrunkMat, canopyTrees.length))
-  treeTrunks.castShadow = true
-  treeTrunks.receiveShadow = true
-
-  const lobeGeo = trackGeo(new THREE.IcosahedronGeometry(1, 2))
-  const lobeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      map: leafSet.map,
-      normalMap: leafSet.normalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughnessMap: leafSet.roughnessMap,
-      roughness: 1.0,
-      envMapIntensity: 0.56,
-    }),
-  )
-  patchFoliageWind(lobeMat, windTime, 0.08, 0.95, 'canopy-lobe')
-
-  const lobesPerTree = 8
-  const treeLobes = trackInst(
-    new THREE.InstancedMesh(lobeGeo, lobeMat, canopyTrees.length * lobesPerTree),
-  )
-  treeLobes.castShadow = true
-  treeLobes.receiveShadow = true
-
-  const canopyPalette = ['#3e5c31', '#4c6c39', '#5a7a42', '#354f2a', '#698548']
-  let li = 0
-  canopyTrees.forEach(([x, z, h, spread], i) => {
-    const trunkH = h * 0.56
-    const trunkR = 0.72 + spread * 0.14
-    dummy.position.set(x, groundY - 0.05, z)
-    dummy.rotation.set((rng() - 0.5) * 0.08, rng() * Math.PI * 2, (rng() - 0.5) * 0.08)
-    dummy.scale.set(trunkR, trunkH, trunkR)
-    dummy.updateMatrix()
-    treeTrunks.setMatrixAt(i, dummy.matrix)
-    color.set('#b8a898')
-    treeTrunks.setColorAt(i, color)
-
-    for (let l = 0; l < lobesPerTree; l++) {
-      const top = l === 0
-      const ang = (l / (lobesPerTree - 1)) * Math.PI * 2 + rng() * 0.55
-      const rad = top ? 0.15 : spread * (0.34 + rng() * 0.28)
-      const ly = trunkH + (top ? h * 0.26 : h * (0.04 + rng() * 0.2))
-      const sx = spread * (top ? 0.56 : 0.42 + rng() * 0.2)
-      const sy = h * (top ? 0.22 : 0.16 + rng() * 0.08)
-      const sz = spread * (top ? 0.52 : 0.38 + rng() * 0.2)
-      dummy.position.set(x + Math.cos(ang) * rad, groundY + ly, z + Math.sin(ang) * rad)
-      dummy.rotation.set(rng() * 0.4, rng() * Math.PI * 2, rng() * 0.4)
-      dummy.scale.set(sx, sy, sz)
-      dummy.updateMatrix()
-      treeLobes.setMatrixAt(li, dummy.matrix)
-      // Slightly warmer, sunlit top crowns; deeper shaded lower lobes.
-      const base = new THREE.Color(canopyPalette[Math.floor(rng() * canopyPalette.length)])
-      base.multiplyScalar(top ? 1.12 : 0.84 + (ly / h) * 0.26)
-      treeLobes.setColorAt(li, base)
-      li++
-    }
-  })
-  treeTrunks.instanceMatrix.needsUpdate = true
-  if (treeTrunks.instanceColor) treeTrunks.instanceColor.needsUpdate = true
-  treeLobes.instanceMatrix.needsUpdate = true
-  if (treeLobes.instanceColor) treeLobes.instanceColor.needsUpdate = true
-
-  // 4. Foreground verge shrubs/hedges & tropical fern rosettes (strictly clear of road & camera sightline).
-  const shrubSpots: Array<[number, number, number, number]> = [
-    // Left verge (X [-29..-18.5], Z [15.9..23.5])
-    [-19.2, 16.3, 0.82, 0.68],
-    [-20.4, 16.8, 0.96, 0.84],
-    [-22.0, 16.2, 0.74, 0.6],
-    [-23.6, 17.2, 1.05, 0.9],
-    [-25.4, 16.4, 0.88, 0.76],
-    [-27.2, 17.6, 1.12, 0.92],
-    [-22.8, 19.6, 0.92, 0.74],
-    [-24.6, 21.8, 1.05, 0.86],
-    [-28.2, 20.2, 1.18, 0.98],
-    [-26.2, 23.2, 0.94, 0.78],
-    // Right foreground verge (X [-3.5..20], Z [16.0..24.5], open around stepping-stone path X ~ -3..-0.5)
-    [3.8, 16.2, 0.78, 0.62],
-    [5.1, 16.5, 0.95, 0.8],
-    [6.3, 16.1, 0.7, 0.56],
-    [8.2, 16.3, 0.84, 0.68],
-    [10.8, 16.3, 0.98, 0.82],
-    [12.4, 16.7, 0.86, 0.72],
-    [14.2, 16.2, 0.76, 0.6],
-    [16.8, 16.6, 1.04, 0.88],
-    [18.8, 16.4, 0.9, 0.74],
-    [20.4, 17.2, 1.08, 0.92],
-    [4.4, 18.8, 0.84, 0.66],
-    [6.2, 19.4, 0.92, 0.74],
-    [8.6, 20.2, 0.98, 0.8],
-    [11.6, 21.4, 1.08, 0.88],
-    [15.4, 21.8, 0.96, 0.78],
-    [17.8, 20.4, 1.12, 0.92],
-    [2.6, 22.6, 0.76, 0.62],
-    [4.2, 23.4, 0.88, 0.72],
-    // Left side of stepping-stone arrival path (well behind/right of camera settle!)
-    [-6.6, 16.4, 0.76, 0.58],
-    [-8.0, 16.2, 0.68, 0.52],
-    [-6.2, 22.6, 0.86, 0.68],
-    [-8.2, 23.4, 0.96, 0.76],
-    [-10.4, 24.4, 1.02, 0.8],
-    // Grounding apron flank & side borders
-    [-17.4, 12.6, 0.95, 0.86],
-    [-18.8, 11.4, 1.1, 0.94],
-    [-16.4, 9.8, 0.88, 0.76],
-    [8.6, 12.8, 0.84, 0.72],
-    [10.2, 12.2, 0.98, 0.82],
-    [12.4, 12.9, 0.76, 0.6],
-    [21.6, 12.4, 1.04, 0.88],
-    [22.4, 16.6, 1.08, 0.9],
-  ]
-
-  const shrubGeo = trackGeo(new THREE.IcosahedronGeometry(0.68, 1))
-  const shrubs = trackInst(new THREE.InstancedMesh(shrubGeo, lobeMat, shrubSpots.length))
-  shrubs.castShadow = true
-  shrubs.receiveShadow = true
-  shrubSpots.forEach(([x, z, r, h], i) => {
-    dummy.position.set(x, groundY + h * 0.42, z)
-    dummy.rotation.set(rng() * 0.3, rng() * Math.PI * 2, rng() * 0.3)
-    dummy.scale.set(r * (0.95 + rng() * 0.25), h, r * (0.88 + rng() * 0.25))
-    dummy.updateMatrix()
-    shrubs.setMatrixAt(i, dummy.matrix)
-    color.set(canopyPalette[Math.floor(rng() * canopyPalette.length)])
-    color.multiplyScalar(0.88 + rng() * 0.22)
-    shrubs.setColorAt(i, color)
-  })
-  shrubs.instanceMatrix.needsUpdate = true
-  if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true
-
-  // 5. Warm Bali carved stone pathway lanterns with flickering amber inner cores.
-  const lanternSpots: Array<[number, number]> = [
-    [-18.2, 15.85],
-    [-5.8, 15.85],
-    [3.0, 15.85],
-    [9.6, 15.85],
-    [16.2, 15.85],
-    [-3.8, 17.6],
-    [0.8, 17.8],
-    [-4.4, 20.4],
-    [0.0, 20.6],
-  ]
-
-  const stoneBodyGeo = trackGeo(createStoneLanternBodyGeometry())
-  const stoneMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#a8967c',
-      map: stoneSet.map,
-      normalMap: stoneSet.normalMap,
+      // Gentle tint matching the GLB Lawn grass (#94a17c) so the lawn edge dissolves seamlessly.
+      color: '#9aa780',
+      map: tiledClone(grassSet.map, 68, 68),
+      normalMap: tiledClone(grassSet.normalMap, 68, 68),
       normalScale: new THREE.Vector2(0.75, 0.75),
-      roughnessMap: stoneSet.roughnessMap,
+      roughnessMap: tiledClone(grassSet.roughnessMap, 68, 68),
       roughness: 1.0,
-      envMapIntensity: 0.62,
-    }),
-  )
-  const lanternBodies = trackInst(
-    new THREE.InstancedMesh(stoneBodyGeo, stoneMat, lanternSpots.length),
-  )
-  lanternBodies.castShadow = true
-  lanternBodies.receiveShadow = true
-
-  const pillarGeo = trackGeo(new THREE.BoxGeometry(0.042, 0.16, 0.042))
-  const lanternPillars = trackInst(
-    new THREE.InstancedMesh(pillarGeo, stoneMat, lanternSpots.length * 4),
-  )
-
-  const coreGeo = trackGeo(new THREE.CylinderGeometry(0.092, 0.092, 0.145, 8))
-  const coreMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#ffd28a',
-      emissive: '#ffaa48',
-      emissiveIntensity: 1.9,
-      roughness: 0.35,
-      metalness: 0.0,
-    }),
-  )
-  const lanternCores = trackInst(
-    new THREE.InstancedMesh(coreGeo, coreMat, lanternSpots.length),
-  )
-
-  const corners: Array<[number, number]> = [
-    [-0.125, -0.125],
-    [0.125, -0.125],
-    [-0.125, 0.125],
-    [0.125, 0.125],
-  ]
-  lanternSpots.forEach(([x, z], i) => {
-    const yaw = (i % 3) * 0.18
-    dummy.position.set(x, groundY, z)
-    dummy.rotation.set(0, yaw, 0)
-    dummy.scale.setScalar(1.0)
-    dummy.updateMatrix()
-    lanternBodies.setMatrixAt(i, dummy.matrix)
-
-    dummy.position.set(x, groundY + 0.62, z)
-    dummy.rotation.set(0, yaw, 0)
-    dummy.scale.setScalar(1.0)
-    dummy.updateMatrix()
-    lanternCores.setMatrixAt(i, dummy.matrix)
-
-    corners.forEach(([cx, cz], c) => {
-      const rx = cx * Math.cos(yaw) - cz * Math.sin(yaw)
-      const rz = cx * Math.sin(yaw) + cz * Math.cos(yaw)
-      dummy.position.set(x + rx, groundY + 0.62, z + rz)
-      dummy.rotation.set(0, yaw, 0)
-      dummy.scale.setScalar(1.0)
-      dummy.updateMatrix()
-      lanternPillars.setMatrixAt(i * 4 + c, dummy.matrix)
-    })
-  })
-  lanternBodies.instanceMatrix.needsUpdate = true
-  lanternPillars.instanceMatrix.needsUpdate = true
-  lanternCores.instanceMatrix.needsUpdate = true
-
-  // 6. Natural slate stepping-stone arrival path & secondary right garden path.
-  const steppingStones: Array<[number, number, number]> = [
-    // Main curved arrival path (-2.5, 22.8) -> (-1.0, 15.55)
-    [-1.05, 15.65, 1.05],
-    [-1.35, 16.55, 0.96],
-    [-1.72, 17.45, 1.08],
-    [-2.02, 18.35, 0.94],
-    [-2.18, 19.25, 1.04],
-    [-2.26, 20.15, 0.98],
-    [-2.42, 21.05, 1.06],
-    [-2.62, 21.95, 0.96],
-    [-2.8, 22.85, 1.0],
-    // Secondary side garden path curving right from road edge
-    [7.2, 16.1, 0.88],
-    [8.25, 16.65, 0.82],
-    [9.4, 17.15, 0.92],
-    [10.65, 17.6, 0.84],
-    [11.95, 18.0, 0.9],
-    [13.3, 18.4, 0.85],
-    [14.65, 18.85, 0.88],
-  ]
-
-  const slateGeo = trackGeo(createSlateStoneGeometry())
-  const slateMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      map: slateSet.map,
-      normalMap: slateSet.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughnessMap: slateSet.roughnessMap,
-      roughness: 1.0,
-      envMapIntensity: 0.65,
-    }),
-  )
-  const slateMesh = trackInst(new THREE.InstancedMesh(slateGeo, slateMat, steppingStones.length))
-  slateMesh.receiveShadow = true
-  slateMesh.castShadow = true
-  const slatePalette = ['#7d7c75', '#8a867c', '#6e6d68', '#968f82']
-  steppingStones.forEach(([x, z, s], i) => {
-    dummy.position.set(x, groundY + 0.004, z)
-    dummy.rotation.set(0, rng() * Math.PI * 2, 0)
-    dummy.scale.set(s * (0.94 + rng() * 0.16), 1.0, s * (0.9 + rng() * 0.18))
-    dummy.updateMatrix()
-    slateMesh.setMatrixAt(i, dummy.matrix)
-    color.set(slatePalette[i % slatePalette.length])
-    slateMesh.setColorAt(i, color)
-  })
-  slateMesh.instanceMatrix.needsUpdate = true
-  if (slateMesh.instanceColor) slateMesh.instanceColor.needsUpdate = true
-
-  // 7. Carved terracotta planter urns flanking apron & arrival path with lush foliage rosettes.
-  const urnSpots: Array<[number, number, number]> = [
-    [-12.2, 13.6, 1.05],
-    [7.3, 13.6, 1.05],
-    [-5.2, 15.9, 0.94],
-    [2.4, 15.9, 0.94],
-    [-4.8, 21.8, 0.88],
-    [0.6, 21.8, 0.88],
-  ]
-
-  const urnGeo = trackGeo(createPlanterUrnGeometry())
-  const urnMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#a36044',
-      map: terraSet.map,
-      normalMap: terraSet.normalMap,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      roughnessMap: terraSet.roughnessMap,
-      roughness: 1.0,
-      envMapIntensity: 0.55,
-    }),
-  )
-  const urns = trackInst(new THREE.InstancedMesh(urnGeo, urnMat, urnSpots.length))
-  urns.castShadow = true
-  urns.receiveShadow = true
-
-  const soilGeo = trackGeo(new THREE.CircleGeometry(0.28, 12))
-  soilGeo.rotateX(-Math.PI / 2)
-  const soilMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#3a2b20',
-      roughness: 0.95,
-      envMapIntensity: 0.25,
-    }),
-  )
-  const urnSoil = trackInst(new THREE.InstancedMesh(soilGeo, soilMat, urnSpots.length))
-
-  const rosetteFrondsPerUrn = 7
-  const urnPlants = trackInst(
-    new THREE.InstancedMesh(frondGeo, frondMat, urnSpots.length * rosetteFrondsPerUrn),
-  )
-  urnPlants.castShadow = true
-  urnPlants.receiveShadow = true
-
-  let ui = 0
-  urnSpots.forEach(([x, z, s], i) => {
-    dummy.position.set(x, groundY, z)
-    dummy.rotation.set(0, 0, 0)
-    dummy.scale.setScalar(s)
-    dummy.updateMatrix()
-    urns.setMatrixAt(i, dummy.matrix)
-
-    dummy.position.set(x, groundY + 0.62 * s, z)
-    dummy.scale.setScalar(s)
-    dummy.updateMatrix()
-    urnSoil.setMatrixAt(i, dummy.matrix)
-
-    for (let f = 0; f < rosetteFrondsPerUrn; f++) {
-      const fYaw = (f / rosetteFrondsPerUrn) * Math.PI * 2 + rng() * 0.22
-      const fScale = (0.28 + rng() * 0.1) * s
-      dummy.position.set(x, groundY + 0.64 * s, z)
-      dummy.rotation.set(0, fYaw, 0.72 + rng() * 0.28)
-      dummy.scale.set(fScale, fScale * 1.15, fScale * 1.15)
-      dummy.updateMatrix()
-      urnPlants.setMatrixAt(ui, dummy.matrix)
-      color.set(f % 2 === 0 ? '#5b7c3e' : '#466634')
-      urnPlants.setColorAt(ui, color)
-      ui++
-    }
-  })
-  urns.instanceMatrix.needsUpdate = true
-  urnSoil.instanceMatrix.needsUpdate = true
-  urnPlants.instanceMatrix.needsUpdate = true
-  if (urnPlants.instanceColor) urnPlants.instanceColor.needsUpdate = true
-
-  // 8. Distant forested horizon treeline ring (dips lower in sun azimuth for clear solar glow).
-  const sunAngle = Math.atan2(-46.2, 72.5) // matches settled sun (72.5, 25.2, -46.2)
-  const ringCount = 96
-  const treelineMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.92,
       metalness: 0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.38,
     }),
   )
-  const treelineGeo = trackGeo(new THREE.IcosahedronGeometry(1, 1))
-  const treeline = trackInst(new THREE.InstancedMesh(treelineGeo, treelineMat, ringCount))
-  treeline.receiveShadow = false
-  treeline.castShadow = false
+  const terrain = new THREE.Mesh(terrainGeo, terrainMat)
+  terrain.receiveShadow = true
+  group.add(terrain)
 
-  const distantPalette = ['#364d30', '#3f5734', '#476139', '#2e4429', '#4f663c']
-  for (let i = 0; i < ringCount; i++) {
-    const baseAngle = (i / ringCount) * Math.PI * 2 + (rng() - 0.5) * 0.05
-    const inner = i % 2 === 0
-    const dist = inner ? 49 + rng() * 10 : 62 + rng() * 14
-    const x = Math.cos(baseAngle) * dist
-    const z = Math.sin(baseAngle) * dist
-
-    // Measure angular proximity to the visible golden sun corridor.
-    let dAng = Math.abs(baseAngle - sunAngle)
-    if (dAng > Math.PI) dAng = Math.PI * 2 - dAng
-    const sunDip = THREE.MathUtils.smoothstep(dAng, 0.14, 0.52)
-
-    const h = THREE.MathUtils.lerp(4.6 + rng() * 2.2, (inner ? 7.0 : 9.4) + rng() * 3.8, sunDip)
-    const rx = (inner ? 4.4 : 6.2) + rng() * 2.4
-    const rz = (inner ? 4.2 : 5.8) + rng() * 2.2
-
-    dummy.position.set(x, groundY + h * 0.38, z)
-    dummy.rotation.set(0, rng() * Math.PI * 2, 0)
-    dummy.scale.set(rx, h * 0.56, rz)
-    dummy.updateMatrix()
-    treeline.setMatrixAt(i, dummy.matrix)
-
-    color.set(distantPalette[Math.floor(rng() * distantPalette.length)])
-    color.multiplyScalar(inner ? 0.94 : 1.06)
-    treeline.setColorAt(i, color)
-  }
-  treeline.instanceMatrix.needsUpdate = true
-  if (treeline.instanceColor) treeline.instanceColor.needsUpdate = true
-
-  // 9. Subtle golden morning pollen / dust motes drifting in the backlit sunlight.
-  const moteCount = 190
-  const motePositions = new Float32Array(moteCount * 3)
-  const moteSeeds = new Float32Array(moteCount * 3)
-  for (let i = 0; i < moteCount; i++) {
-    motePositions[i * 3] = THREE.MathUtils.lerp(-18, 24, rng())
-    motePositions[i * 3 + 1] = THREE.MathUtils.lerp(0.8, 10.5, rng())
-    motePositions[i * 3 + 2] = THREE.MathUtils.lerp(3, 28, rng())
-    moteSeeds[i * 3] = rng() * Math.PI * 2
-    moteSeeds[i * 3 + 1] = 0.6 + rng() * 1.1
-    moteSeeds[i * 3 + 2] = 0.5 + rng() * 0.9
-  }
-  const moteGeo = trackGeo(new THREE.BufferGeometry())
-  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3))
-  moteGeo.setAttribute('aSeed', new THREE.BufferAttribute(moteSeeds, 3))
-
-  const moteMat = trackMat(
-    new THREE.ShaderMaterial({
-      uniforms: { uTime: windTime },
-      vertexShader: /* glsl */ `
-        uniform float uTime;
-        attribute vec3 aSeed;
-        varying float vAlpha;
-        void main() {
-          vec3 p = position;
-          float t = uTime * 0.32 * aSeed.y + aSeed.x;
-          p.x += sin(t * 0.8 + p.z * 0.14) * 0.85;
-          p.y += sin(t * 1.15 + aSeed.x) * 0.45;
-          p.z += cos(t * 0.7 + p.x * 0.12) * 0.65;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_Position = projectionMatrix * mv;
-          float dist = max(1.0, -mv.z);
-          gl_PointSize = clamp((36.0 * aSeed.z) / dist, 1.4, 5.2);
-          vAlpha = (0.28 + 0.32 * sin(uTime * 1.4 * aSeed.y + aSeed.x * 3.0)) * smoothstep(2.0, 6.0, dist);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying float vAlpha;
-        void main() {
-          vec2 d = gl_PointCoord - 0.5;
-          float r = length(d) * 2.0;
-          if (r > 1.0) discard;
-          float glow = pow(1.0 - r, 2.2);
-          gl_FragColor = vec4(1.0, 0.87, 0.62, glow * vAlpha);
-        }
-      `,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+  // Extend the GLB road strip smoothly left & right toward the forested horizon.
+  const roadSet = pbr.getSet('cobblestone')
+  const roadMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#4f5252',
+      map: tiledClone(roadSet.map, 18, 1),
+      normalMap: tiledClone(roadSet.normalMap, 18, 1),
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: tiledClone(roadSet.roughnessMap, 18, 1),
+      roughness: 1.0,
+      metalness: 0,
+      envMapIntensity: 0.45,
     }),
   )
-  const motes = new THREE.Points(moteGeo, moteMat)
-  motes.frustumCulled = false
-  group.add(motes)
+  const roadGeo = trackGeo(new THREE.PlaneGeometry(118, 1.15, 16, 1))
+  roadGeo.rotateX(-Math.PI / 2)
+  const leftRoad = new THREE.Mesh(roadGeo, roadMat)
+  leftRoad.position.set(-111.5, groundY + 0.025, 14.585)
+  leftRoad.receiveShadow = true
+  group.add(leftRoad)
+  const rightRoad = new THREE.Mesh(roadGeo, roadMat)
+  rightRoad.position.set(110.2, groundY + 0.025, 14.585)
+  rightRoad.receiveShadow = true
+  group.add(rightRoad)
 
-  // Recompute instanced bounds so frustum culling never clips distributed props during sky descent.
-  for (const im of instanced) im.computeBoundingSphere()
+  // ==================== 2. Real Sculpted Flora Instanced from aarambika-concept.glb ====================
+  const rng = mulberry32(20260425)
+
+  const protoBigTree = extractPrototype(gltfRoot, 'Big tree')
+  const protoPalm = extractPrototype(gltfRoot, 'Coconut palm')
+  const protoIslandTree = extractPrototype(gltfRoot, 'Island tree')
+  const protoSmallTree = extractPrototype(gltfRoot, 'Tree small')
+  const protoShrub02 = extractPrototype(gltfRoot, 'shrub_02')
+  const protoShrub03 = extractPrototype(gltfRoot, 'shrub_03')
+  const protoSorrel = extractPrototype(gltfRoot, 'shrub_sorrel_01')
+  const protoTropical = extractPrototype(gltfRoot, 'Tropical plant')
+
+  const isTreeSafe = (x: number, z: number, minPad = 0): boolean => {
+    // Keep pavilion & stone pavers apron completely clear.
+    if (x > -15.5 - minPad && x < 11.2 + minPad && z > -6.5 - minPad && z < 16.5 + minPad) {
+      return false
+    }
+    // Keep the road corridor completely clear.
+    if (z > 12.6 - minPad && z < 16.8 + minPad) return false
+    // Avoid stacking right on top of the GLB's existing sculpted vegetation core.
+    if (x > -20.2 && x < 24.8 && z > -13.2 && z < 14.2) return false
+    // Keep aerial camera descent corridor clear (from ~[-24,42] down to settled [-12.6,19.5]).
+    if (distToSegment(x, z, -24, 44, -12.6, 19.5) < 6.8 + minPad) return false
+    // Keep settled hero sightline from camera to pavilion/gable crystal clear.
+    if (distToSegment(x, z, -12.6, 19.5, -1.5, 6.0) < 6.2 + minPad) return false
+    return true
+  }
+
+  const sunScaleFactor = (x: number, z: number): number => {
+    const ang = Math.atan2(z, x)
+    let dSun = Math.abs(ang - SUN_ANGLE)
+    if (dSun > Math.PI) dSun = Math.PI * 2 - dSun
+    // Lower trees softly inside the sun ray corridor so the real optical sun sits clearly above the treeline.
+    return THREE.MathUtils.lerp(0.62, 1.0, THREE.MathUtils.smoothstep(dSun, 0.14, 0.42))
+  }
+
+  const bigTreeSpots: Placement[] = []
+  const palmSpots: Placement[] = []
+  const islandTreeSpots: Placement[] = []
+  const smallTreeSpots: Placement[] = []
+
+  // Hand-curated framing groves close around the estate (zero line-of-sight blocking).
+  const framingPalms: Array<[number, number, number]> = [
+    [-23.5, 8.8, 1.12],
+    [-28.2, 4.2, 1.05],
+    [-26.8, 21.6, 1.15],
+    [-31.4, 24.8, 1.08],
+    [-25.4, -12.2, 1.18],
+    [-19.8, -16.8, 1.06],
+    [27.4, 6.8, 0.86],
+    [32.2, 11.2, 0.9],
+    [28.6, 18.8, 0.92],
+    [35.4, 21.4, 0.96],
+  ]
+  for (const [x, z, s] of framingPalms) {
+    const f = sunScaleFactor(x, z) * s
+    palmSpots.push({
+      x,
+      y: sampleTerrainHeight(x, z, groundY),
+      z,
+      yaw: rng() * Math.PI * 2,
+      sx: f,
+      sy: f * (0.94 + rng() * 0.16),
+      sz: f,
+    })
+  }
+
+  const framingBigTrees: Array<[number, number, number]> = [
+    [-26.4, 10.6, 0.92],
+    [-33.0, 2.5, 1.04],
+    [-30.8, 20.4, 0.95],
+    [-24.2, -16.5, 1.06],
+    [-15.2, -21.0, 0.98],
+    [-4.0, -24.5, 1.05],
+    [9.5, -24.0, 0.88],
+    [28.5, 19.6, 0.72],
+    [35.5, 11.8, 0.78],
+  ]
+  for (const [x, z, s] of framingBigTrees) {
+    const f = sunScaleFactor(x, z) * s
+    bigTreeSpots.push({
+      x,
+      y: sampleTerrainHeight(x, z, groundY),
+      z,
+      yaw: rng() * Math.PI * 2,
+      sx: f,
+      sy: f * (0.92 + rng() * 0.16),
+      sz: f,
+    })
+  }
+
+  // Dense natural tropical forest scatter filling the estate vista out to R = 138m.
+  let attempts = 0
+  const maxAttempts = 1200
+  while (
+    attempts < maxAttempts &&
+    bigTreeSpots.length + palmSpots.length + islandTreeSpots.length + smallTreeSpots.length < 185
+  ) {
+    attempts++
+    const r = 21 + Math.pow(rng(), 0.72) * 116
+    const ang = rng() * Math.PI * 2
+    const x = Math.cos(ang) * r
+    const z = Math.sin(ang) * r
+    if (!isTreeSafe(x, z, r < 34 ? 1.0 : 0.0)) continue
+
+    // Keep the close south foreground lawn open so the approach path breathes cleanly.
+    if (z > 16.5 && z < 26 && x > -16 && x < 18) continue
+
+    const y = sampleTerrainHeight(x, z, groundY)
+    const sf = sunScaleFactor(x, z)
+    const yaw = rng() * Math.PI * 2
+    const roll = rng()
+
+    if (roll < 0.24 && bigTreeSpots.length < 44) {
+      const s = (0.85 + rng() * 0.42) * sf
+      bigTreeSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.92 + rng() * 0.18), sz: s })
+    } else if (roll < 0.44 && palmSpots.length < 36) {
+      const s = (0.92 + rng() * 0.45) * sf
+      palmSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.95 + rng() * 0.2), sz: s })
+    } else if (roll < 0.76 && islandTreeSpots.length < 62) {
+      const s = (1.05 + rng() * 0.75) * sf
+      islandTreeSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.9 + rng() * 0.25), sz: s })
+    } else if (smallTreeSpots.length < 44) {
+      const s = (0.95 + rng() * 0.6) * sf
+      smallTreeSpots.push({ x, y, z, yaw, sx: s, sy: s * (0.9 + rng() * 0.22), sz: s })
+    }
+  }
+
+  if (protoBigTree) createRealInstancedGroup(group, protoBigTree, bigTreeSpots, true, trackInst)
+  if (protoPalm) createRealInstancedGroup(group, protoPalm, palmSpots, true, trackInst)
+  if (protoIslandTree) createRealInstancedGroup(group, protoIslandTree, islandTreeSpots, false, trackInst)
+  if (protoSmallTree) createRealInstancedGroup(group, protoSmallTree, smallTreeSpots, true, trackInst)
+
+  // Real sculpted understory shrubs & tropical plants lining road verges & garden borders.
+  const shrub02Spots: Placement[] = []
+  const shrub03Spots: Placement[] = []
+  const sorrelSpots: Placement[] = []
+  const tropicalSpots: Placement[] = []
+
+  const addUnderstory = (x: number, z: number, scale: number) => {
+    const y = sampleTerrainHeight(x, z, groundY)
+    const yaw = rng() * Math.PI * 2
+    const pick = rng()
+    const item: Placement = { x, y, z, yaw, sx: scale, sy: scale * (0.88 + rng() * 0.26), sz: scale }
+    if (pick < 0.28) shrub02Spots.push(item)
+    else if (pick < 0.56) shrub03Spots.push(item)
+    else if (pick < 0.8) sorrelSpots.push(item)
+    else tropicalSpots.push(item)
+  }
+
+  // Organic road-verge beds (left & right of the main entrance).
+  for (let i = 0; i < 95; i++) {
+    const leftSide = i < 32
+    const x = leftSide
+      ? THREE.MathUtils.lerp(-38, -19.2, rng())
+      : THREE.MathUtils.lerp(3.6, 34, rng())
+    const z = THREE.MathUtils.lerp(15.65, 22.8, Math.pow(rng(), 0.7))
+    if (distToSegment(x, z, -24, 44, -12.6, 19.5) < 4.5) continue
+    addUnderstory(x, z, 0.9 + rng() * 0.65)
+  }
+
+  // Scatter a handful around the apron flanks & outer edge of the existing lawn.
+  for (const [bx, bz] of [
+    [-16.8, 12.6], [-18.2, 11.4], [-14.2, 13.0], [8.8, 12.8], [10.4, 12.1], [12.8, 12.7],
+    [-4.8, 16.0], [2.0, 16.0],
+  ]) {
+    for (let j = 0; j < 2; j++) {
+      addUnderstory(bx + (rng() - 0.5) * 2.2, bz + (rng() - 0.5) * 1.4, 0.85 + rng() * 0.45)
+    }
+  }
+
+  if (protoShrub02) createRealInstancedGroup(group, protoShrub02, shrub02Spots, false, trackInst)
+  if (protoShrub03) createRealInstancedGroup(group, protoShrub03, shrub03Spots, false, trackInst)
+  if (protoSorrel) createRealInstancedGroup(group, protoSorrel, sorrelSpots, false, trackInst)
+  if (protoTropical) createRealInstancedGroup(group, protoTropical, tropicalSpots, false, trackInst)
+
+  // ==================== 3. Real Downloaded Poly Haven 3D Props (Async GLTF Load) ====================
+  const propLoader = new GLTFLoader()
+  const flameMaterials: THREE.MeshStandardMaterial[] = []
+  const disposePropScene = (root: THREE.Object3D) => {
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      o.geometry.dispose()
+      const mats = Array.isArray(o.material) ? o.material : [o.material]
+      for (const m of mats) {
+        for (const v of Object.values(m)) {
+          if (v instanceof THREE.Texture) v.dispose()
+        }
+        m.dispose()
+      }
+    })
+  }
+
+  const potSpots: Array<[number, number, number]> = [
+    [-12.2, 13.6, 1.48],
+    [7.3, 13.6, 1.48],
+    [-5.2, 15.9, 1.32],
+    [2.4, 15.9, 1.32],
+  ]
+
+  // Load real scanned tropical ferns (used both as ground clusters AND planted inside ceramic pots).
+  propLoader.load(
+    '/models/props/fern_02/fern_02.gltf',
+    (gltf) => {
+      if (disposed) {
+        disposePropScene(gltf.scene)
+        return
+      }
+      const root = gltf.scene
+      root.updateWorldMatrix(true, true)
+      const bb = new THREE.Box3().setFromObject(root)
+      const bottomY = Number.isFinite(bb.min.y) ? bb.min.y : 0
+
+      // Collect unique mesh parts (fern_02 has 4 rich botanical clump variations).
+      const meshes: THREE.Mesh[] = []
+      root.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.computeBoundingBox()
+          const mat = o.material
+          if (mat instanceof THREE.MeshStandardMaterial) {
+            if (mat.map) mat.map.anisotropy = aniso
+            mat.alphaTest = 0.45
+            mat.transparent = false
+            mat.depthWrite = true
+            mat.side = THREE.DoubleSide
+            mat.envMapIntensity = 0.68
+            mat.needsUpdate = true
+          }
+          meshes.push(o)
+        }
+      })
+
+      const fernPlacements: Placement[] = []
+      // Planted lushly inside each ceramic pot rim (`height ~ 0.44m`).
+      for (const [px, pz, ps] of potSpots) {
+        fernPlacements.push({
+          x: px,
+          y: groundY + 0.30 * ps,
+          z: pz,
+          yaw: rng() * Math.PI * 2,
+          sx: 0.92 * (ps / 1.48),
+          sy: 1.05 * (ps / 1.48),
+          sz: 0.92 * (ps / 1.48),
+        })
+      }
+      // Natural fern clusters along garden borders, road verges & flanking framing palms.
+      for (let i = 0; i < 42; i++) {
+        const left = i < 16
+        const x = left
+          ? THREE.MathUtils.lerp(-29, -18.8, rng())
+          : THREE.MathUtils.lerp(3.2, 24, rng())
+        const z = THREE.MathUtils.lerp(15.7, 21.8, rng())
+        if (distToSegment(x, z, -24, 44, -12.6, 19.5) < 4.2) continue
+        const s = 1.15 + rng() * 0.9
+        fernPlacements.push({
+          x,
+          y: sampleTerrainHeight(x, z, groundY),
+          z,
+          yaw: rng() * Math.PI * 2,
+          sx: s,
+          sy: s * (0.9 + rng() * 0.25),
+          sz: s,
+        })
+      }
+
+      const dummy = new THREE.Object3D()
+      meshes.forEach((mesh, mIdx) => {
+        const subset = fernPlacements.filter((_, idx) => idx % meshes.length === mIdx)
+        if (subset.length === 0) return
+        const im = trackInst(new THREE.InstancedMesh(mesh.geometry, mesh.material, subset.length))
+        im.castShadow = true
+        im.receiveShadow = true
+        subset.forEach((p, i) => {
+          dummy.position.set(p.x, p.y - bottomY * p.sy, p.z)
+          dummy.rotation.set(0, p.yaw, 0)
+          dummy.scale.set(p.sx, p.sy, p.sz)
+          dummy.updateMatrix()
+          im.setMatrixAt(i, dummy.matrix)
+        })
+        im.instanceMatrix.needsUpdate = true
+        im.computeBoundingSphere()
+        group.add(im)
+        ownGeos.push(mesh.geometry)
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+        ownMats.push(...mats)
+      })
+    },
+    undefined,
+    (err) => cfg.onAssetError?.('/models/props/fern_02/fern_02.gltf', err),
+  )
+
+  // Load real scanned ceramic planter pots flanking the pavilion apron & arrival entry.
+  propLoader.load(
+    '/models/props/ceramic_pot/ceramic_pot.gltf',
+    (gltf) => {
+      if (disposed) {
+        disposePropScene(gltf.scene)
+        return
+      }
+      const root = gltf.scene
+      root.updateWorldMatrix(true, true)
+      const bb = new THREE.Box3().setFromObject(root)
+      const bottomY = Number.isFinite(bb.min.y) ? bb.min.y : 0
+
+      let mesh: THREE.Mesh | null = null
+      root.traverse((o) => {
+        if (!mesh && o instanceof THREE.Mesh) mesh = o
+      })
+      if (!mesh) return
+      const potMesh: THREE.Mesh = mesh
+      if (potMesh.material instanceof THREE.MeshStandardMaterial) {
+        if (potMesh.material.map) potMesh.material.map.anisotropy = aniso
+        potMesh.material.envMapIntensity = 0.72
+      }
+      const im = trackInst(new THREE.InstancedMesh(potMesh.geometry, potMesh.material, potSpots.length))
+      im.castShadow = true
+      im.receiveShadow = true
+      const dummy = new THREE.Object3D()
+      potSpots.forEach(([x, z, s], i) => {
+        dummy.position.set(x, groundY - bottomY * s, z)
+        dummy.rotation.set(0, i * 0.85, 0)
+        dummy.scale.setScalar(s)
+        dummy.updateMatrix()
+        im.setMatrixAt(i, dummy.matrix)
+      })
+      im.instanceMatrix.needsUpdate = true
+      im.computeBoundingSphere()
+      group.add(im)
+      ownGeos.push(potMesh.geometry)
+      const mats = Array.isArray(potMesh.material) ? potMesh.material : [potMesh.material]
+      ownMats.push(...mats)
+    },
+    undefined,
+    (err) => cfg.onAssetError?.('/models/props/ceramic_pot/ceramic_pot.gltf', err),
+  )
+
+  // Load real scanned brass diya lanterns flanking the apron steps & road approach verge.
+  const lanternSpots: Array<[number, number]> = [
+    [-10.4, 13.7],
+    [5.6, 13.7],
+    [-6.2, 15.8],
+    [-3.8, 15.8],
+    [1.2, 15.8],
+    [3.6, 15.8],
+  ]
+
+  propLoader.load(
+    '/models/props/brass_diya_lantern/brass_diya_lantern.gltf',
+    (gltf) => {
+      if (disposed) {
+        disposePropScene(gltf.scene)
+        return
+      }
+      const root = gltf.scene
+      root.updateWorldMatrix(true, true)
+      const bb = new THREE.Box3().setFromObject(root)
+      const bottomY = Number.isFinite(bb.min.y) ? bb.min.y : 0
+      const scale = 2.05
+
+      const parts: Array<{ mesh: THREE.Mesh; rel: THREE.Matrix4 }> = []
+      root.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return
+        const mat = o.material
+        if (mat instanceof THREE.MeshStandardMaterial) {
+          if (mat.map) mat.map.anisotropy = aniso
+          if (/flame/i.test(mat.name)) {
+            mat.emissive.set('#ffaa42')
+            mat.emissiveIntensity = 2.35
+            flameMaterials.push(mat)
+          } else if (/glass/i.test(mat.name)) {
+            mat.envMapIntensity = 1.2
+          } else {
+            mat.envMapIntensity = 1.15
+          }
+          mat.needsUpdate = true
+        }
+        parts.push({ mesh: o, rel: o.matrixWorld.clone() })
+      })
+
+      const dummy = new THREE.Object3D()
+      const instMat = new THREE.Matrix4()
+      for (const { mesh, rel } of parts) {
+        const im = trackInst(new THREE.InstancedMesh(mesh.geometry, mesh.material, lanternSpots.length))
+        im.castShadow = true
+        im.receiveShadow = true
+        lanternSpots.forEach(([x, z], i) => {
+          dummy.position.set(x, groundY - bottomY * scale, z)
+          dummy.rotation.set(0, (i % 2 === 0 ? 0.3 : -0.45), 0)
+          dummy.scale.setScalar(scale)
+          dummy.updateMatrix()
+          instMat.multiplyMatrices(dummy.matrix, rel)
+          im.setMatrixAt(i, instMat)
+        })
+        im.instanceMatrix.needsUpdate = true
+        im.computeBoundingSphere()
+        group.add(im)
+        ownGeos.push(mesh.geometry)
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+        ownMats.push(...mats)
+      }
+    },
+    undefined,
+    (err) => cfg.onAssetError?.('/models/props/brass_diya_lantern/brass_diya_lantern.gltf', err),
+  )
 
   const update = (time: number) => {
-    // Subtle warm organic breathing flicker on Bali stone pathway lanterns.
-    coreMat.emissiveIntensity =
-      1.88 + Math.sin(time * 2.6) * 0.1 + Math.sin(time * 6.1 + 1.4) * 0.05
+    const flicker = 2.3 + Math.sin(time * 3.1) * 0.16 + Math.sin(time * 7.4 + 1.2) * 0.08
+    for (const fm of flameMaterials) fm.emissiveIntensity = flicker
   }
 
   const dispose = () => {
+    disposed = true
     scene.remove(group)
     for (const im of instanced) im.dispose()
-    for (const g of geometries) g.dispose()
-    for (const m of materials) m.dispose()
-    for (const t of clonedTextures) t.dispose()
+    for (const g of ownGeos) g.dispose()
+    for (const m of ownMats) m.dispose()
+    for (const t of ownClones) t.dispose()
     if (ownsPbr) pbr.dispose()
   }
 

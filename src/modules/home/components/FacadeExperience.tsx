@@ -6,6 +6,7 @@ import { createGardenEnvironment, type GardenEnvironmentHandle } from './gardenE
 import { upgradeGltfPbr, type PbrUpgradeHandle } from './pbrMaterials'
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
+import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { porchLanterns } from './porchLanterns'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -48,158 +49,6 @@ const WIND_KIND_BY_MATERIAL: Record<string, WindKind> = {
   'Palm leaf': 'tree',
   'Palm light': 'tree',
 }
-
-const SKY_VERTEX = /* glsl */ `
-varying vec3 vDir;
-void main() {
-  vDir = normalize(position);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`
-
-const SKY_FRAGMENT = /* glsl */ `
-uniform sampler2D uCloud;
-uniform vec3 uZenith;
-uniform vec3 uHorizon;
-uniform vec3 uGround;
-uniform vec3 uGlow;
-uniform vec3 uCloudLit;
-uniform vec3 uCloudShade;
-uniform vec3 uSunDir;
-uniform float uTime;
-varying vec3 vDir;
-
-float skyHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-float skyNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), f.x),
-    mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
-float skyFbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 5; i++) {
-    v += a * skyNoise(p);
-    p = p * 2.03 + vec2(17.3, 9.1);
-    a *= 0.5;
-  }
-  return v;
-}
-
-void main() {
-  vec3 d = normalize(vDir);
-  vec3 sunDir = normalize(uSunDir);
-  float t = pow(smoothstep(0.0, 0.62, max(d.y, 0.0)), 0.6);
-  vec3 col = mix(uHorizon, uZenith, t);
-  float sd = max(dot(d, sunDir), 0.0);
-
-  // Soft drifting clouds, lit warm toward the low sun.
-  vec2 cuv = d.xz / (max(d.y, 0.0) * 1.4 + 0.22) * 0.55;
-  cuv += vec2(uTime * 0.006, uTime * 0.0025);
-  float n = skyFbm(cuv * 1.6 + vec2(3.1, 1.7));
-  float n2 = skyFbm(cuv * 3.6 + vec2(-2.0, 5.4));
-  float cloud = smoothstep(0.46, 0.76, n * 0.74 + n2 * 0.34);
-  cloud *= smoothstep(0.03, 0.2, d.y);
-  float sunSide = clamp(pow(sd, 2.2) * 1.15 + 0.2, 0.0, 1.0);
-  vec3 cloudCol = mix(uCloudShade, uCloudLit, sunSide);
-  col = mix(col, cloudCol, cloud * 0.18);
-
-  // Warm horizon band and multi-stage golden sun halo + crisp photographic disc.
-  col += uGlow * (exp(-abs(d.y) * 7.5) * 0.22 + pow(sd, 22.0) * 0.34);
-  // Two banks at different elevations and wind speeds around the dome.
-  vec2 uv = vec2(atan(d.x, -d.z) / 3.141593, d.y);
-  vec4 farBank = texture2D(uCloud, vec2(uv.x*4. + .66 + uTime*.0018, uv.y*4.4 + .06));
-  vec4 nearBank = texture2D(uCloud, vec2(.22 - uv.x*2.8 - uTime*.003, uv.y*2.1 + .015));
-  float cover = (1. - (1. - farBank.a)*(1. - nearBank.a)) * smoothstep(.0,.075,d.y);
-  vec3 light = mix(uCloudShade, uCloudLit, .28 + .66 * pow(sd, 4.));
-  col = mix(col, light * (.48 + .68 * max(farBank.r, nearBank.r)), cover*.34);
-  float disc = smoothstep(0.99895, 0.99940, sd);
-  vec3 sunCore = vec3(1.0, 0.88, 0.64) * 5.8 * disc;
-  col += (uGlow * pow(sd, 360.0) * 1.15 + sunCore) * (1.0 - cover * 0.45);
-  col = mix(uGround, col, smoothstep(-.12, .01, d.y));
-  gl_FragColor = vec4(col, 1.0);
-  #include <colorspace_fragment>
-}
-`
-
-const CLOUD_DECK_VERTEX = /* glsl */ `
-varying vec2 vUv;
-varying vec3 vWorldPos;
-void main() {
-  vUv = uv;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorldPos = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}
-`
-
-const CLOUD_DECK_FRAGMENT = /* glsl */ `
-uniform vec3 uCloudLit;
-uniform vec3 uCloudShade;
-uniform vec3 uGlow;
-uniform vec3 uSunDir;
-uniform float uTime;
-uniform float uOpacity;
-uniform float uSeed;
-uniform float uSpeed;
-varying vec2 vUv;
-varying vec3 vWorldPos;
-
-float cHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-float cNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(cHash(i), cHash(i + vec2(1.0, 0.0)), f.x),
-    mix(cHash(i + vec2(0.0, 1.0)), cHash(i + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
-float cFbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 5; i++) {
-    v += a * cNoise(p);
-    p = p * 2.07 + vec2(11.3, 7.7);
-    a *= 0.5;
-  }
-  return v;
-}
-
-void main() {
-  vec2 centered = (vUv - 0.5) * 2.0;
-  float radial = 1.0 - smoothstep(0.18, 0.98, length(centered * vec2(0.92, 1.1)));
-  vec2 p = centered * 2.15 + vec2(uSeed * 3.7 + uTime * uSpeed, uSeed * 1.9 + uTime * uSpeed * 0.35);
-  float n = cFbm(p);
-  float nDetail = cFbm(p * 2.3 + vec2(4.2, -2.6));
-  float density = smoothstep(0.38, 0.78, n * 0.72 + nDetail * 0.32) * radial;
-  if (density < 0.008) discard;
-
-  vec3 viewDir = normalize(vWorldPos - cameraPosition);
-  float sunAlign = max(dot(viewDir, normalize(uSunDir)), 0.0);
-  float silverLining = pow(sunAlign, 5.0) * (1.0 - density * 0.45);
-  float heightShade = clamp(0.45 + n * 0.55 + (1.0 - vUv.y) * 0.14, 0.0, 1.0);
-  vec3 col = mix(uCloudShade, uCloudLit, heightShade);
-  col += uGlow * silverLining * 0.55;
-
-  // Smoothly fade near camera so fly-through never hard-clips or whites out the lens.
-  float camDist = length(vWorldPos - cameraPosition);
-  float nearFade = smoothstep(3.0, 10.5, camDist);
-  float alpha = density * uOpacity * nearFade;
-  gl_FragColor = vec4(col, alpha);
-  #include <colorspace_fragment>
-}
-`
 
 export function FacadeExperience({ onReady, onProgress }: SceneProps) {
   const host = useRef<HTMLDivElement>(null)
@@ -255,7 +104,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     el.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.1, 260)
+    const camera = new THREE.PerspectiveCamera(cfg.fov, 1, 0.1, 1200)
     // Keep the direct MSAA path on small screens and GPUs without floating-point targets.
     const post = el.clientWidth >= 960 && renderer.extensions.has('EXT_color_buffer_float')
     const composer = post ? new EffectComposer(renderer, {
@@ -265,7 +114,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     if (composer && tone) {
       renderer.toneMapping = THREE.NoToneMapping
       composer.addPass(new RenderPass(scene, camera))
-      const bloom = new BloomEffect({ luminanceThreshold: 1.15, intensity: .38, mipmapBlur: true, radius: .62 })
+      const bloom = new BloomEffect({ luminanceThreshold: 1.6, intensity: .14, mipmapBlur: true, radius: .4 })
       composer.addPass(new EffectPass(camera, bloom, tone))
     }
     const glazing = new Set<THREE.MeshStandardMaterial>()
@@ -296,116 +145,66 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     // Shared wind + cloud drift clock
     const windTime = { value: 0 }
 
-    // Golden-hour sky dome: zenith blue fading to a warm horizon band, drifting clouds and a low sun disc.
-    const clouds = new THREE.TextureLoader().load('/images/cloud2-soft.avif')
-    clouds.wrapS = THREE.MirroredRepeatWrapping
-    const skyUniforms = {
-      uCloud: { value: clouds },
-      uZenith: { value: new THREE.Color(cfg.skyZenithColor) },
-      uHorizon: { value: new THREE.Color(cfg.skyHorizonColor) },
-      uGround: { value: new THREE.Color(cfg.skyGroundColor) },
-      uGlow: { value: new THREE.Color(cfg.skyGlowColor) },
-      uCloudLit: { value: new THREE.Color(cfg.cloudLitColor) },
-      uCloudShade: { value: new THREE.Color(cfg.cloudShadowColor) },
-      uSunDir: { value: new THREE.Vector3(cfg.sunStartX, cfg.sunStartY, cfg.sunStartZ).normalize() },
-      uTime: windTime,
-    }
-    const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(200, 32, 16),
-      new THREE.ShaderMaterial({
-        vertexShader: SKY_VERTEX,
-        fragmentShader: SKY_FRAGMENT,
-        uniforms: skyUniforms,
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-      }),
-    )
-    skyDome.frustumCulled = false
-    scene.add(skyDome)
+    // Official Three.js physical Preetham Rayleigh+Mie Sky with Beer-powder clouds & optical solar disc.
+    const skyObj = new Sky()
+    skyObj.scale.setScalar(900)
+    // Clamp Sky's raw 60,800 HDR sun disc radiance so Bloom gives a delicate golden halo, never a whiteout.
+    skyObj.material.fragmentShader = skyObj.material.fragmentShader
+      .replace(
+        'vec3 sundiscColor = ( 760.0 * sundisc ) * min( vSunE * Fex, 80.0 );',
+        'vec3 sundiscColor = ( 18.0 * sundisc ) * min( vSunE * Fex, vec3( 1.2 ) );',
+      )
+      .replace(
+        'gl_FragColor = vec4( texColor, 1.0 );',
+        'texColor = min( texColor, vec3( 4.5 ) );\n\t\t\tgl_FragColor = vec4( texColor, 1.0 );',
+      )
+    skyObj.material.needsUpdate = true
+    const skyUniforms = skyObj.material.uniforms
+    skyUniforms.turbidity.value = 4.5
+    skyUniforms.rayleigh.value = 1.9
+    skyUniforms.mieCoefficient.value = 0.0028
+    skyUniforms.mieDirectionalG.value = 0.80
+    skyUniforms.cloudScale.value = 0.00028
+    skyUniforms.cloudSpeed.value = 0.000018
+    skyUniforms.cloudCoverage.value = 0.48
+    skyUniforms.cloudDensity.value = 0.56
+    skyUniforms.cloudElevation.value = 0.42
+    skyUniforms.showSunDisc.value = 1
+    const sunDir = new THREE.Vector3(cfg.sunStartX, cfg.sunStartY, cfg.sunStartZ).normalize()
+    skyUniforms.sunPosition.value.copy(sunDir).multiplyScalar(450000)
+    scene.add(skyObj)
 
-    // Layered procedural fBM fly-through cloud decks (upper sea of clouds + mid break-through wisps).
-    const cloudGroup = new THREE.Group()
-    const cloudGeo = new THREE.PlaneGeometry(1, 1)
-    const cloudMaterials: THREE.ShaderMaterial[] = []
-    const cloudDeckDefs: Array<[number, number, number, number, number, number, number, number, number]> = [
-      // [x, y, z, width, height, rotX, opacity, seed, speed]
-      // Upper wispy deck (camera starts above at Y=34.0)
-      [-28, 29.5, 42, 46, 26, -1.42, 0.56, 1.1, 0.012],
-      [-8, 30.2, 34, 52, 28, -1.46, 0.48, 2.3, 0.010],
-      [14, 28.8, 26, 48, 24, -1.40, 0.44, 3.7, 0.009],
-      [-36, 27.6, 24, 44, 24, -1.48, 0.50, 4.9, 0.011],
-      [-14, 27.2, 16, 42, 22, -1.44, 0.42, 6.2, 0.013],
-      [-24, 31.2, 50, 56, 30, -1.45, 0.60, 7.4, 0.008],
-      [4, 29.8, 46, 48, 26, -1.43, 0.46, 8.8, 0.010],
-      // Mid break-through deck ringing the descent path (clean pocket along camera center)
-      [-31, 22.8, 36, 34, 18, -1.25, 0.52, 10.2, 0.014],
-      [-6, 23.4, 34, 32, 16, -1.22, 0.48, 11.6, 0.013],
-      [-30, 19.6, 24, 30, 16, -1.18, 0.46, 12.9, 0.015],
-      [6, 20.5, 24, 36, 18, -1.20, 0.44, 14.1, 0.012],
-      [-28, 17.2, 38, 28, 15, -1.12, 0.42, 15.5, 0.016],
-      [-1, 18.0, 40, 32, 16, -1.16, 0.40, 16.8, 0.013],
-      [-29, 24.5, 16, 34, 18, -1.30, 0.48, 18.3, 0.011],
-      [14, 19.2, 18, 38, 18, -1.24, 0.40, 19.7, 0.010],
-      [-16, 21.8, 46, 38, 18, -1.32, 0.50, 21.1, 0.012],
-    ]
-    for (const [cx, cy, cz, cw, ch, rotX, op, seed, speed] of cloudDeckDefs) {
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: CLOUD_DECK_VERTEX,
-        fragmentShader: CLOUD_DECK_FRAGMENT,
-        uniforms: {
-          uCloudLit: skyUniforms.uCloudLit,
-          uCloudShade: skyUniforms.uCloudShade,
-          uGlow: skyUniforms.uGlow,
-          uSunDir: skyUniforms.uSunDir,
-          uTime: windTime,
-          uOpacity: { value: op },
-          uSeed: { value: seed },
-          uSpeed: { value: speed },
-        },
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-        side: THREE.DoubleSide,
-      })
-      cloudMaterials.push(mat)
-      const mesh = new THREE.Mesh(cloudGeo, mat)
-      mesh.position.set(cx, cy, cz)
-      mesh.scale.set(cw, ch, 1)
-      mesh.rotation.set(rotX, 0, seed * 0.45)
-      mesh.renderOrder = 2
-      cloudGroup.add(mesh)
-    }
-    scene.add(cloudGroup)
-
-    // Distant wispy horizon cloud banks reusing existing transparent PNG assets (keep sun pocket clear).
+    // Real painted alpha cloud wisps placed softly along the Y=24 aerial descent path (distance-faded).
     const texLoader = new THREE.TextureLoader()
     const cloudsBack = texLoader.load('/images/clouds-back.png')
     const cloudsFront = texLoader.load('/images/clouds-front.png')
-    const horizonCloudMats: THREE.MeshBasicMaterial[] = []
-    const horizonBanks: Array<[THREE.Texture, number, number, number, number, number, number]> = [
-      [cloudsBack, -58, 22, -98, 118, 46, 0.42],
-      [cloudsFront, -96, 17, -42, 108, 42, 0.36],
-      [cloudsBack, -18, 28, -118, 112, 44, 0.34],
-      [cloudsFront, 96, 16, 48, 104, 40, 0.30],
+    const cloudGeo = new THREE.PlaneGeometry(1, 1)
+    const flyClouds: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; baseOpacity: number; baseX: number; speed: number }> = []
+    const cloudCardDefs: Array<[THREE.Texture, number, number, number, number, number, number, number]> = [
+      // [tex, x, y, z, width, height, opacity, driftSpeed]
+      [cloudsBack, -28, 19.5, 30, 38, 15, 0.34, 0.16],
+      [cloudsFront, -11, 20.8, 28, 34, 14, 0.30, -0.14],
+      [cloudsBack, -26, 15.2, 24, 30, 12, 0.24, 0.12],
+      [cloudsFront, -8, 16.5, 22, 32, 13, 0.22, -0.11],
+      [cloudsBack, -42, 22.0, 12, 48, 18, 0.26, 0.09],
+      [cloudsFront, -16, 26.5, -18, 56, 20, 0.22, 0.08],
     ]
-    for (const [tex, hx, hy, hz, hw, hh, op] of horizonBanks) {
+    for (const [tex, cx, cy, cz, cw, ch, op, speed] of cloudCardDefs) {
       const mat = new THREE.MeshBasicMaterial({
         map: tex,
-        color: new THREE.Color(cfg.cloudLitColor).lerp(new THREE.Color(cfg.cloudShadowColor), 0.35),
+        color: new THREE.Color(cfg.cloudLitColor).lerp(new THREE.Color(cfg.cloudShadowColor), 0.2),
         transparent: true,
         opacity: op,
         depthWrite: false,
         fog: false,
         side: THREE.DoubleSide,
       })
-      horizonCloudMats.push(mat)
-      const bank = new THREE.Mesh(cloudGeo, mat)
-      bank.position.set(hx, hy, hz)
-      bank.scale.set(hw, hh, 1)
-      bank.lookAt(0, hy * 0.65, 18)
-      bank.renderOrder = 1
-      scene.add(bank)
+      const mesh = new THREE.Mesh(cloudGeo, mat)
+      mesh.position.set(cx, cy, cz)
+      mesh.scale.set(cw, ch, 1)
+      mesh.renderOrder = 2
+      scene.add(mesh)
+      flyClouds.push({ mesh, mat, baseOpacity: op, baseX: cx, speed })
     }
 
     const fly = gardenBirds(scene)
@@ -469,19 +268,19 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     controls.autoRotateSpeed = cfg.autoRotateSpeed
     controls.update()
 
-    // Sky-to-facade centripetal CatmullRomCurve3 descent starting above the cloud deck.
+    // Aerial-to-facade centripetal CatmullRomCurve3 descent keeping horizon, sun & forest in frame.
     const posPoints = [
       new THREE.Vector3(cfg.camStartX, cfg.camStartY, cfg.camStartZ),
-      new THREE.Vector3(-20.5, 22.5, 36.0),
-      new THREE.Vector3(-16.8, 12.0, 29.0),
-      new THREE.Vector3(-14.2, 5.2, 23.2),
+      new THREE.Vector3(-19.4, 16.2, 34.5),
+      new THREE.Vector3(-16.2, 9.6, 28.0),
+      new THREE.Vector3(-14.0, 4.6, 22.8),
       new THREE.Vector3(cfg.camEndX, cfg.camEndY, cfg.camEndZ),
     ]
     const tgtPoints = [
       new THREE.Vector3(cfg.targetX, cfg.targetY, cfg.targetZ),
-      new THREE.Vector3(-1.5, 3.8, 3.2),
-      new THREE.Vector3(-1.8, 3.2, 4.4),
-      new THREE.Vector3(-2.0, 2.4, 5.3),
+      new THREE.Vector3(-1.4, 3.6, 3.4),
+      new THREE.Vector3(-1.7, 3.0, 4.4),
+      new THREE.Vector3(-1.9, 2.35, 5.2),
       new THREE.Vector3(cfg.targetEndX, cfg.targetEndY, cfg.targetEndZ),
     ]
     const posCurve = new THREE.CatmullRomCurve3(posPoints, false, 'centripetal', 0.5)
@@ -492,15 +291,8 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     const applyEnvironment = () => {
       dawn.set(cfg.dawnColor)
       dusk.set(cfg.duskColor)
-      skyUniforms.uZenith.value.set(cfg.skyZenithColor)
-      skyUniforms.uHorizon.value.set(cfg.skyHorizonColor)
-      skyUniforms.uGround.value.set(cfg.skyGroundColor)
-      skyUniforms.uGlow.value.set(cfg.skyGlowColor)
-      skyUniforms.uCloudLit.value.set(cfg.cloudLitColor)
-      skyUniforms.uCloudShade.value.set(cfg.cloudShadowColor)
-      horizonCloudMats.forEach((m) =>
-        m.color.copy(skyUniforms.uCloudLit.value).lerp(skyUniforms.uCloudShade.value, 0.35),
-      )
+      const lit = new THREE.Color(cfg.cloudLitColor).lerp(new THREE.Color(cfg.cloudShadowColor), 0.2)
+      flyClouds.forEach((c) => c.mat.color.copy(lit))
       posPoints[0].set(cfg.camStartX, cfg.camStartY, cfg.camStartZ)
       posPoints[4].set(cfg.camEndX, cfg.camEndY, cfg.camEndZ)
       tgtPoints[0].set(cfg.targetX, cfg.targetY, cfg.targetZ)
@@ -661,11 +453,12 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           model.position.set(cfg.modelX, cfg.modelY, cfg.modelZ)
           model.rotation.y = THREE.MathUtils.degToRad(cfg.modelRotY)
           model.scale.set(.805,1,.718).multiplyScalar(cfg.modelScale)
-          const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy())
-          pbrHandle = upgradeGltfPbr(model, scene.environment, maxAniso)
-          gardenEnv = createGardenEnvironment(scene, windTime, { groundY: 0, maxAniso, pbr: pbrHandle })
-          swing = porchLanterns(model)
           scene.add(model)
+          model.updateMatrixWorld(true)
+          const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+          pbrHandle = upgradeGltfPbr(model, scene.environment, maxAniso)
+          gardenEnv = createGardenEnvironment(scene, model, windTime, { groundY: 0, maxAniso, pbr: pbrHandle })
+          swing = porchLanterns(model)
           autoStart = performance.now()
         }
       },
@@ -788,8 +581,8 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     fSky.addColor(cfg, 'cloudShadowColor').name('Cloud Shade').onChange(onChange)
     fSky.add(cfg, 'fogEnabled').name('Fog Enabled').onChange(onChange)
     fSky.addColor(cfg, 'fogColor').name('Fog Color').onChange(onChange)
-    fSky.add(cfg, 'fogNear', 5, 120, 1).name('Fog Near').onChange(onChange)
-    fSky.add(cfg, 'fogFar', 30, 300, 1).name('Fog Far').onChange(onChange)
+    fSky.add(cfg, 'fogNear', 5, 160, 1).name('Fog Near').onChange(onChange)
+    fSky.add(cfg, 'fogFar', 30, 450, 1).name('Fog Far').onChange(onChange)
     fSky.add(cfg, 'toneMapping', ['ACESFilmic', 'Neutral', 'Reinhard', 'Linear']).name('Tone Mapping').onChange(onChange)
     fSky.add(cfg, 'exposure', 0.25, 2.5, 0.02).name('Exposure').onChange(onChange)
     fSky.close()
@@ -930,8 +723,20 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
         THREE.MathUtils.lerp(cfg.sunStartY, cfg.sunEndY, p),
         THREE.MathUtils.lerp(cfg.sunStartZ, cfg.sunEndZ, p),
       )
-      skyDome.position.copy(camera.position)
-      skyUniforms.uSunDir.value.copy(sun.position).normalize()
+      sunDir.copy(sun.position).normalize()
+      skyObj.position.copy(camera.position)
+      skyUniforms.sunPosition.value.copy(sunDir).multiplyScalar(450000)
+      skyUniforms.time.value = windTime.value
+      for (const fc of flyClouds) {
+        fc.mesh.position.x = fc.baseX + Math.sin(windTime.value * 0.04) * fc.speed * 18
+        fc.mesh.lookAt(camera.position)
+        const dist = camera.position.distanceTo(fc.mesh.position)
+        const nearFade = THREE.MathUtils.smoothstep(dist, 4.5, 16.0)
+        // Fade swoop clouds gently out once camera settles near eye level.
+        const altitudeFade = THREE.MathUtils.smoothstep(camera.position.y, 4.5, 11.5)
+        fc.mat.opacity = fc.baseOpacity * nearFade * altitudeFade
+        fc.mesh.visible = fc.mat.opacity > 0.008
+      }
       if (!reduced) {
         windTime.value = (now - windStart) / 1000
         fly.update(Math.min(elapsed,.2))
@@ -974,12 +779,10 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
 
       gardenEnv?.dispose()
       pbrHandle?.dispose()
-      clouds.dispose()
       cloudsBack.dispose()
       cloudsFront.dispose()
       cloudGeo.dispose()
-      cloudMaterials.forEach((m) => m.dispose())
-      horizonCloudMats.forEach((m) => m.dispose())
+      flyClouds.forEach((c) => c.mat.dispose())
       draco.dispose()
       controls.dispose()
       gui.destroy()

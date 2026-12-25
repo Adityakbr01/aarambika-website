@@ -8,6 +8,9 @@ export type ToneMappingName = 'ACESFilmic' | 'Neutral' | 'Reinhard' | 'Linear'
 export type CameraMode = 'auto' | 'scroll' | 'orbit'
 
 export interface FacadeConfig {
+  // Persistence
+  autoSave: boolean
+
   mode: CameraMode
   overrideScroll: boolean
   scrollPreview: number
@@ -35,7 +38,23 @@ export interface FacadeConfig {
   autoRotate: boolean
   autoRotateSpeed: number
 
-  // Sky & Atmosphere
+  // Sky, Sun & Clouds (Official Three.js Sky.js)
+  skyTurbidity: number
+  skyRayleigh: number
+  skyMieCoefficient: number
+  skyMieDirectionalG: number
+  skyShowSunDisc: boolean
+  skySunGlow: number
+  skyMaxRadiance: number
+  cloudScale: number
+  cloudSpeed: number
+  cloudCoverage: number
+  cloudDensity: number
+  cloudElevation: number
+  flyCloudsVisible: boolean
+  flyCloudsOpacity: number
+
+  // Atmosphere, Fog & Post-FX
   dawnColor: string
   duskColor: string
   skyZenithColor: string
@@ -50,6 +69,11 @@ export interface FacadeConfig {
   fogFar: number
   exposure: number
   toneMapping: ToneMappingName
+  envIntensity: number
+  bloomEnabled: boolean
+  bloomThreshold: number
+  bloomIntensity: number
+  bloomRadius: number
 
   // Sun / Key Light
   sunColor: string
@@ -65,7 +89,7 @@ export interface FacadeConfig {
   shadowBias: number
   shadowNormalBias: number
 
-  // Hemisphere & Ambient Fill
+  // Hemisphere, Ambient & Facade Fill
   hemiSkyColor: string
   hemiGroundColor: string
   hemiIntensity: number
@@ -73,6 +97,39 @@ export interface FacadeConfig {
   ambientIntensity: number
   fillColor: string
   fillIntensity: number
+  fillX: number
+  fillY: number
+  fillZ: number
+
+  // Wind & Living Scene
+  windEnabled: boolean
+  windSpeed: number
+  birdsVisible: boolean
+
+  // Terrain, Grass & Road
+  terrainVisible: boolean
+  grassColor: string
+  grassRoughness: number
+  grassRepeat: number
+  glbGrassBladesVisible: boolean
+  roadVisible: boolean
+  roadColor: string
+
+  // Trees, Shrubs & Props
+  treesVisible: boolean
+  bigTreesVisible: boolean
+  palmsVisible: boolean
+  islandTreesVisible: boolean
+  smallTreesVisible: boolean
+  treesScale: number
+  treesTint: string
+  glbTreesVisible: boolean
+  shrubsVisible: boolean
+  shrubsScale: number
+  fernsVisible: boolean
+  potsVisible: boolean
+  diyasVisible: boolean
+  diyaIntensity: number
 
   // Model Transform
   modelX: number
@@ -82,26 +139,28 @@ export interface FacadeConfig {
   modelScale: number
 }
 
-export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v6'
+export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v8'
 
 export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
+  autoSave: true,
+
   mode: 'auto',
   overrideScroll: false,
   scrollPreview: 0,
 
-  fov: 52,
+  fov: 48,
   fovEnd: 37.92,
-  fovMobile: 46,
+  fovMobile: 44,
   fovMobileEnd: 35,
-  camStartX: -24.0,
-  camStartY: 34.0,
-  camStartZ: 44.0,
+  camStartX: -22.0,
+  camStartY: 24.0,
+  camStartZ: 42.0,
   camEndX: -12.57,
   camEndY: 1.95,
   camEndZ: 19.45,
   targetX: -1.0,
-  targetY: 3.0,
-  targetZ: 2.0,
+  targetY: 3.4,
+  targetZ: 2.5,
   targetEndX: -2.0,
   targetEndY: 1.95,
   targetEndZ: 5.9,
@@ -111,8 +170,23 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   autoRotate: false,
   autoRotateSpeed: 1.8,
 
-  dawnColor: '#f2d3b3',
-  duskColor: '#e6b089',
+  skyTurbidity: 4.5,
+  skyRayleigh: 1.9,
+  skyMieCoefficient: 0.0028,
+  skyMieDirectionalG: 0.8,
+  skyShowSunDisc: true,
+  skySunGlow: 18.0,
+  skyMaxRadiance: 4.5,
+  cloudScale: 0.00028,
+  cloudSpeed: 0.000018,
+  cloudCoverage: 0.48,
+  cloudDensity: 0.56,
+  cloudElevation: 0.42,
+  flyCloudsVisible: true,
+  flyCloudsOpacity: 1.0,
+
+  dawnColor: '#dfccb6',
+  duskColor: '#d9b898',
   skyZenithColor: '#6d96c4',
   skyHorizonColor: '#ffe6c7',
   skyGroundColor: '#c8a381',
@@ -120,18 +194,23 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   cloudLitColor: '#fff2df',
   cloudShadowColor: '#a2b2cf',
   fogEnabled: true,
-  fogColor: '#e8c8a8',
-  fogNear: 62,
-  fogFar: 235,
-  exposure: 1.02,
+  fogColor: '#dfccb6',
+  fogNear: 70,
+  fogFar: 290,
+  exposure: 0.92,
   toneMapping: 'ACESFilmic',
+  envIntensity: 0.68,
+  bloomEnabled: true,
+  bloomThreshold: 1.6,
+  bloomIntensity: 0.14,
+  bloomRadius: 0.4,
 
   sunColor: '#ffba70',
   sunIntensity: 3.7,
   sunStartX: 74.0,
   sunEndX: 72.5,
-  sunStartY: 23.0,
-  sunEndY: 25.2,
+  sunStartY: 26.5,
+  sunEndY: 29.0,
   sunStartZ: -48.0,
   sunEndZ: -46.2,
   sunZ: -46.2,
@@ -146,6 +225,36 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   ambientIntensity: 0,
   fillColor: '#ffd0a0',
   fillIntensity: 3.14,
+  fillX: 24,
+  fillY: 21,
+  fillZ: 34,
+
+  windEnabled: true,
+  windSpeed: 1.0,
+  birdsVisible: true,
+
+  terrainVisible: true,
+  grassColor: '#9aa780',
+  grassRoughness: 1.0,
+  grassRepeat: 68,
+  glbGrassBladesVisible: true,
+  roadVisible: true,
+  roadColor: '#4f5252',
+
+  treesVisible: true,
+  bigTreesVisible: true,
+  palmsVisible: true,
+  islandTreesVisible: true,
+  smallTreesVisible: true,
+  treesScale: 1.0,
+  treesTint: '#ffffff',
+  glbTreesVisible: true,
+  shrubsVisible: true,
+  shrubsScale: 1.0,
+  fernsVisible: true,
+  potsVisible: true,
+  diyasVisible: true,
+  diyaIntensity: 2.3,
 
   modelX: -0.75,
   modelY: 0,
