@@ -58,6 +58,8 @@ export interface FacadeConfig {
   sunEndX: number
   sunStartY: number
   sunEndY: number
+  sunStartZ: number
+  sunEndZ: number
   sunZ: number
   shadows: boolean
   shadowBias: number
@@ -80,30 +82,30 @@ export interface FacadeConfig {
   modelScale: number
 }
 
-export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v5'
+export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v6'
 
 export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   mode: 'auto',
   overrideScroll: false,
   scrollPreview: 0,
 
-  fov: 39,
+  fov: 52,
   fovEnd: 37.92,
-  fovMobile: 35,
+  fovMobile: 46,
   fovMobileEnd: 35,
-  camStartX: -14.7,
-  camStartY: 2.3,
-  camStartZ: 22.7,
+  camStartX: -24.0,
+  camStartY: 34.0,
+  camStartZ: 44.0,
   camEndX: -12.57,
   camEndY: 1.95,
   camEndZ: 19.45,
-  targetX: -2.25,
-  targetY: 2.3,
-  targetZ: 6.3,
-  targetEndX: -2,
+  targetX: -1.0,
+  targetY: 3.0,
+  targetZ: 2.0,
+  targetEndX: -2.0,
   targetEndY: 1.95,
   targetEndZ: 5.9,
-  autoDuration: 6,
+  autoDuration: 8.2,
   autoHold: 3,
   autoLoop: false,
   autoRotate: false,
@@ -111,26 +113,28 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
 
   dawnColor: '#f2d3b3',
   duskColor: '#e6b089',
-  skyZenithColor: '#779dc5',
-  skyHorizonColor: '#ffe7cc',
+  skyZenithColor: '#6d96c4',
+  skyHorizonColor: '#ffe6c7',
   skyGroundColor: '#c8a381',
-  skyGlowColor: '#ffbe74',
-  cloudLitColor: '#fff1df',
-  cloudShadowColor: '#a9b6cf',
+  skyGlowColor: '#ffc072',
+  cloudLitColor: '#fff2df',
+  cloudShadowColor: '#a2b2cf',
   fogEnabled: true,
   fogColor: '#e8c8a8',
-  fogNear: 60,
-  fogFar: 210,
+  fogNear: 62,
+  fogFar: 235,
   exposure: 1.02,
   toneMapping: 'ACESFilmic',
 
-  sunColor: '#ffb56b',
-  sunIntensity: 3.6,
-  sunStartX: 85,
-  sunEndX: 80,
-  sunStartY: 13,
-  sunEndY: 15,
-  sunZ: -9,
+  sunColor: '#ffba70',
+  sunIntensity: 3.7,
+  sunStartX: 74.0,
+  sunEndX: 72.5,
+  sunStartY: 23.0,
+  sunEndY: 25.2,
+  sunStartZ: -48.0,
+  sunEndZ: -46.2,
+  sunZ: -46.2,
   shadows: true,
   shadowBias: -0.0002,
   shadowNormalBias: 0.025,
