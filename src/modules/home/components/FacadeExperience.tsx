@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
 import { damp2 } from 'maath/easing'
 import type { SceneProps } from './CinematicHome'
 import { gardenBirds } from './gardenBirds'
@@ -91,7 +92,13 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     }
 
     const cfg: FacadeConfig = loadFacadeConfig()
-    let autoSave = true
+    let saveToastTimer = 0
+    const scheduleAutoSave = () => {
+      if (!cfg.autoSave) return
+      saveFacadeConfig(cfg)
+      window.clearTimeout(saveToastTimer)
+      saveToastTimer = window.setTimeout(() => notify('Auto-saved'), 450)
+    }
 
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35))
     renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -111,10 +118,17 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       frameBufferType: THREE.HalfFloatType, multisampling: Math.min(4, renderer.capabilities.maxSamples),
     }) : null
     const tone = composer ? new ToneMappingEffect({ mode: POST_TONE[cfg.toneMapping] }) : null
-    if (composer && tone) {
+    const bloom = composer
+      ? new BloomEffect({
+          luminanceThreshold: cfg.bloomThreshold,
+          intensity: cfg.bloomEnabled ? cfg.bloomIntensity : 0,
+          mipmapBlur: true,
+          radius: cfg.bloomRadius,
+        })
+      : null
+    if (composer && tone && bloom) {
       renderer.toneMapping = THREE.NoToneMapping
       composer.addPass(new RenderPass(scene, camera))
-      const bloom = new BloomEffect({ luminanceThreshold: 1.6, intensity: .14, mipmapBlur: true, radius: .4 })
       composer.addPass(new EffectPass(camera, bloom, tone))
     }
     const glazing = new Set<THREE.MeshStandardMaterial>()
@@ -130,7 +144,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       if (disposed) return texture.dispose()
       texture.mapping = THREE.EquirectangularReflectionMapping
       scene.environment = texture
-      scene.environmentIntensity = .68
+      scene.environmentIntensity = cfg.envIntensity
       scene.environmentRotation.y = 1.7
       glazing.forEach(reflectGarden)
     })
@@ -148,28 +162,34 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     // Official Three.js physical Preetham Rayleigh+Mie Sky with Beer-powder clouds & optical solar disc.
     const skyObj = new Sky()
     skyObj.scale.setScalar(900)
-    // Clamp Sky's raw 60,800 HDR sun disc radiance so Bloom gives a delicate golden halo, never a whiteout.
+    // Expose live uniforms for solar disc intensity & HDR clamp so Bloom gives a clean halo, never a whiteout.
     skyObj.material.fragmentShader = skyObj.material.fragmentShader
       .replace(
+        'uniform float time;',
+        'uniform float time;\n\t\tuniform float uSunGlow;\n\t\tuniform float uMaxRadiance;',
+      )
+      .replace(
         'vec3 sundiscColor = ( 760.0 * sundisc ) * min( vSunE * Fex, 80.0 );',
-        'vec3 sundiscColor = ( 18.0 * sundisc ) * min( vSunE * Fex, vec3( 1.2 ) );',
+        'vec3 sundiscColor = ( uSunGlow * sundisc ) * min( vSunE * Fex, vec3( 1.2 ) );',
       )
       .replace(
         'gl_FragColor = vec4( texColor, 1.0 );',
-        'texColor = min( texColor, vec3( 4.5 ) );\n\t\t\tgl_FragColor = vec4( texColor, 1.0 );',
+        'texColor = min( texColor, vec3( uMaxRadiance ) );\n\t\t\tgl_FragColor = vec4( texColor, 1.0 );',
       )
     skyObj.material.needsUpdate = true
     const skyUniforms = skyObj.material.uniforms
-    skyUniforms.turbidity.value = 4.5
-    skyUniforms.rayleigh.value = 1.9
-    skyUniforms.mieCoefficient.value = 0.0028
-    skyUniforms.mieDirectionalG.value = 0.80
-    skyUniforms.cloudScale.value = 0.00028
-    skyUniforms.cloudSpeed.value = 0.000018
-    skyUniforms.cloudCoverage.value = 0.48
-    skyUniforms.cloudDensity.value = 0.56
-    skyUniforms.cloudElevation.value = 0.42
-    skyUniforms.showSunDisc.value = 1
+    skyUniforms.uSunGlow = { value: cfg.skySunGlow }
+    skyUniforms.uMaxRadiance = { value: cfg.skyMaxRadiance }
+    skyUniforms.turbidity.value = cfg.skyTurbidity
+    skyUniforms.rayleigh.value = cfg.skyRayleigh
+    skyUniforms.mieCoefficient.value = cfg.skyMieCoefficient
+    skyUniforms.mieDirectionalG.value = cfg.skyMieDirectionalG
+    skyUniforms.cloudScale.value = cfg.cloudScale
+    skyUniforms.cloudSpeed.value = cfg.cloudSpeed
+    skyUniforms.cloudCoverage.value = cfg.cloudCoverage
+    skyUniforms.cloudDensity.value = cfg.cloudDensity
+    skyUniforms.cloudElevation.value = cfg.cloudElevation
+    skyUniforms.showSunDisc.value = cfg.skyShowSunDisc ? 1 : 0
     const sunDir = new THREE.Vector3(cfg.sunStartX, cfg.sunStartY, cfg.sunStartZ).normalize()
     skyUniforms.sunPosition.value.copy(sunDir).multiplyScalar(450000)
     scene.add(skyObj)
@@ -228,7 +248,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
 
     // Warm front-left fill so the facade glows while the visible sun sits low behind the house.
     const fill = new THREE.DirectionalLight(cfg.fillColor, cfg.fillIntensity)
-    fill.position.set(24, 21, 34)
+    fill.position.set(cfg.fillX, cfg.fillY, cfg.fillZ)
     fill.castShadow = cfg.shadows
     fill.shadow.mapSize.set(1024, 1024)
     Object.assign(fill.shadow.camera, { left: -17, right: 17, top: 14, bottom: -17, near: 1, far: 85 })
@@ -291,8 +311,31 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     const applyEnvironment = () => {
       dawn.set(cfg.dawnColor)
       dusk.set(cfg.duskColor)
+      skyUniforms.turbidity.value = cfg.skyTurbidity
+      skyUniforms.rayleigh.value = cfg.skyRayleigh
+      skyUniforms.mieCoefficient.value = cfg.skyMieCoefficient
+      skyUniforms.mieDirectionalG.value = cfg.skyMieDirectionalG
+      skyUniforms.showSunDisc.value = cfg.skyShowSunDisc ? 1 : 0
+      skyUniforms.uSunGlow.value = cfg.skySunGlow
+      skyUniforms.uMaxRadiance.value = cfg.skyMaxRadiance
+      skyUniforms.cloudScale.value = cfg.cloudScale
+      skyUniforms.cloudSpeed.value = cfg.cloudSpeed
+      skyUniforms.cloudCoverage.value = cfg.cloudCoverage
+      skyUniforms.cloudDensity.value = cfg.cloudDensity
+      skyUniforms.cloudElevation.value = cfg.cloudElevation
+
+      if (bloom) {
+        bloom.luminanceMaterial.threshold = cfg.bloomThreshold
+        bloom.intensity = cfg.bloomEnabled ? cfg.bloomIntensity : 0
+        if (bloom.mipmapBlurPass) bloom.mipmapBlurPass.radius = cfg.bloomRadius
+      }
+      scene.environmentIntensity = cfg.envIntensity
+
       const lit = new THREE.Color(cfg.cloudLitColor).lerp(new THREE.Color(cfg.cloudShadowColor), 0.2)
-      flyClouds.forEach((c) => c.mat.color.copy(lit))
+      flyClouds.forEach((c) => {
+        c.mat.color.copy(lit)
+        c.mesh.visible = cfg.flyCloudsVisible
+      })
       posPoints[0].set(cfg.camStartX, cfg.camStartY, cfg.camStartZ)
       posPoints[4].set(cfg.camEndX, cfg.camEndY, cfg.camEndZ)
       tgtPoints[0].set(cfg.targetX, cfg.targetY, cfg.targetZ)
@@ -323,6 +366,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       ambient.intensity = cfg.ambientIntensity
 
       fill.castShadow = cfg.shadows
+      fill.position.set(cfg.fillX, cfg.fillY, cfg.fillZ)
       fill.shadow.needsUpdate = true
       fill.color.set(cfg.fillColor)
       fill.intensity = cfg.fillIntensity
@@ -343,11 +387,39 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
         model.scale.set(.805,1,.718).multiplyScalar(cfg.modelScale)
       }
 
-      if (autoSave) saveFacadeConfig(cfg)
+      glbTreeMeshes.forEach((m) => { m.visible = cfg.glbTreesVisible })
+      glbGrassMeshes.forEach((m) => { m.visible = cfg.glbGrassBladesVisible })
+      glbLawnMats.forEach((mat) => {
+        mat.color.set(cfg.grassColor)
+        mat.roughness = cfg.grassRoughness
+      })
+
+      gardenEnv?.setOptions({
+        terrainVisible: cfg.terrainVisible,
+        grassColor: cfg.grassColor,
+        grassRoughness: cfg.grassRoughness,
+        grassRepeat: cfg.grassRepeat,
+        roadVisible: cfg.roadVisible,
+        roadColor: cfg.roadColor,
+        treesVisible: cfg.treesVisible,
+        bigTreesVisible: cfg.bigTreesVisible,
+        palmsVisible: cfg.palmsVisible,
+        islandTreesVisible: cfg.islandTreesVisible,
+        smallTreesVisible: cfg.smallTreesVisible,
+        treesScale: cfg.treesScale,
+        treesTint: cfg.treesTint,
+        shrubsVisible: cfg.shrubsVisible,
+        shrubsScale: cfg.shrubsScale,
+        fernsVisible: cfg.fernsVisible,
+        potsVisible: cfg.potsVisible,
+        diyasVisible: cfg.diyasVisible,
+        diyaIntensity: cfg.diyaIntensity,
+      })
+
+      scheduleAutoSave()
     }
 
     // Wind reaction: vertex-driven sway for the lawn (traveling gust ripples + normal shimmer) and ferns (bending).
-    const windStart = performance.now()
     const windPatched = new WeakSet<THREE.Material>()
     const patchWind = (mat: THREE.Material, kind: WindKind) => {
       if (windPatched.has(mat)) return
@@ -410,6 +482,9 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     let model: THREE.Object3D | undefined
     let pbrHandle: PbrUpgradeHandle | undefined
     let gardenEnv: GardenEnvironmentHandle | undefined
+    const glbTreeMeshes: THREE.Mesh[] = []
+    const glbGrassMeshes: THREE.Mesh[] = []
+    const glbLawnMats: THREE.MeshStandardMaterial[] = []
     let autoStart = performance.now()
     let lastPct = -1
     const draco = new DRACOLoader()
@@ -424,6 +499,9 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           if (o instanceof THREE.Mesh) {
             o.castShadow = true
             o.receiveShadow = true
+            if (/big tree|coconut palm|courtyard tree|island tree|tree small|tropical plant|shrub_|periwinkle/i.test(o.name)) {
+              glbTreeMeshes.push(o)
+            }
             const mats = Array.isArray(o.material) ? o.material : [o.material]
             mats.forEach((m) => {
               if (m instanceof THREE.MeshStandardMaterial) {
@@ -439,8 +517,15 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
                   m.depthWrite = true
                   m.alphaTest = .45
                 }
-                if (m.name === 'Lawn grass') m.color.set('#94a17c')
-                if (m.name === 'Grass blades') m.side = THREE.DoubleSide
+                if (m.name === 'Lawn grass') {
+                  m.color.set(cfg.grassColor)
+                  m.roughness = cfg.grassRoughness
+                  glbLawnMats.push(m)
+                }
+                if (m.name === 'Grass blades') {
+                  m.side = THREE.DoubleSide
+                  glbGrassMeshes.push(o)
+                }
                 if (m.map) m.map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
               }
               const kind = WIND_KIND_BY_MATERIAL[m.name]
@@ -458,6 +543,29 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy())
           pbrHandle = upgradeGltfPbr(model, scene.environment, maxAniso)
           gardenEnv = createGardenEnvironment(scene, model, windTime, { groundY: 0, maxAniso, pbr: pbrHandle })
+          glbTreeMeshes.forEach((m) => { m.visible = cfg.glbTreesVisible })
+          glbGrassMeshes.forEach((m) => { m.visible = cfg.glbGrassBladesVisible })
+          gardenEnv.setOptions({
+            terrainVisible: cfg.terrainVisible,
+            grassColor: cfg.grassColor,
+            grassRoughness: cfg.grassRoughness,
+            grassRepeat: cfg.grassRepeat,
+            roadVisible: cfg.roadVisible,
+            roadColor: cfg.roadColor,
+            treesVisible: cfg.treesVisible,
+            bigTreesVisible: cfg.bigTreesVisible,
+            palmsVisible: cfg.palmsVisible,
+            islandTreesVisible: cfg.islandTreesVisible,
+            smallTreesVisible: cfg.smallTreesVisible,
+            treesScale: cfg.treesScale,
+            treesTint: cfg.treesTint,
+            shrubsVisible: cfg.shrubsVisible,
+            shrubsScale: cfg.shrubsScale,
+            fernsVisible: cfg.fernsVisible,
+            potsVisible: cfg.potsVisible,
+            diyasVisible: cfg.diyasVisible,
+            diyaIntensity: cfg.diyaIntensity,
+          })
           swing = porchLanterns(model)
           autoStart = performance.now()
         }
@@ -482,12 +590,19 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     )
 
     // ==================== Build lil-gui Studio Controller ====================
-    const gui = new GUI({ title: 'Facade 3D Environment' })
+    const gui = new GUI({ title: 'Aarambika 3D Studio' })
     guiRef.current = gui
     gui.hide()
 
     const saveActions = {
-      autoSave: true,
+      replayIntro: () => {
+        cfg.mode = 'auto'
+        cfg.overrideScroll = false
+        autoStart = performance.now()
+        gui.controllersRecursive().forEach((c) => c.updateDisplay())
+        applyEnvironment()
+        notify('Replaying aerial intro')
+      },
       saveNow: () => {
         saveFacadeConfig(cfg)
         notify('Saved to browser storage')
@@ -508,6 +623,26 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
         a.click()
         URL.revokeObjectURL(url)
         notify('Downloaded JSON config')
+      },
+      importJSON: () => {
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = 'application/json'
+        input.onchange = async () => {
+          const file = input.files?.[0]
+          if (!file) return
+          try {
+            const parsed = JSON.parse(await file.text()) as Partial<FacadeConfig>
+            Object.assign(cfg, DEFAULT_FACADE_CONFIG, parsed)
+            gui.controllersRecursive().forEach((c) => c.updateDisplay())
+            applyEnvironment()
+            saveFacadeConfig(cfg)
+            notify('Imported & saved config!')
+          } catch {
+            notify('Invalid JSON config file')
+          }
+        }
+        input.click()
       },
       captureAsStart: () => {
         cfg.camStartX = Number(camera.position.x.toFixed(2))
@@ -542,11 +677,12 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
 
     const onChange = () => applyEnvironment()
 
-    const fCam = gui.addFolder('Camera & Mode')
+    const fCam = gui.addFolder('Camera & Motion')
     fCam.add(cfg, 'mode', ['auto', 'scroll', 'orbit']).name('Camera Mode').onChange(onChange)
     fCam.add(cfg, 'overrideScroll').name('Manual Scrub').onChange(onChange)
     fCam.add(cfg, 'scrollPreview', 0, 1, 0.01).name('Scrub Progress').onChange(onChange)
-    fCam.add(cfg, 'autoDuration', 4, 60, 1).name('Cinematic Duration (s)').onChange(onChange)
+    fCam.add(saveActions, 'replayIntro').name('Replay Aerial Intro')
+    fCam.add(cfg, 'autoDuration', 2, 40, 0.5).name('Intro Duration (s)').onChange(onChange)
     fCam.add(cfg, 'autoHold', 0, 15, 0.5).name('End Hold (s)').onChange(onChange)
     fCam.add(cfg, 'autoLoop').name('Loop (Ping-Pong)').onChange(onChange)
     fCam.add(cfg, 'fov', 20, 80, 1).name('Desktop FOV Start').onChange(onChange)
@@ -554,48 +690,51 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     fCam.add(cfg, 'fovMobile', 20, 90, 1).name('Mobile FOV Start').onChange(onChange)
     fCam.add(cfg, 'fovMobileEnd', 20, 90, 1).name('Mobile FOV End').onChange(onChange)
     fCam.add(cfg, 'camStartX', -60, 60, 0.5).name('Start X').onChange(onChange)
-    fCam.add(cfg, 'camStartY', -10, 60, 0.5).name('Start Y').onChange(onChange)
+    fCam.add(cfg, 'camStartY', 1, 60, 0.5).name('Start Y').onChange(onChange)
     fCam.add(cfg, 'camStartZ', 5, 90, 0.5).name('Start Z').onChange(onChange)
     fCam.add(cfg, 'camEndX', -60, 60, 0.5).name('End X').onChange(onChange)
-    fCam.add(cfg, 'camEndY', -10, 60, 0.5).name('End Y').onChange(onChange)
+    fCam.add(cfg, 'camEndY', 0.5, 40, 0.25).name('End Y').onChange(onChange)
     fCam.add(cfg, 'camEndZ', 5, 90, 0.5).name('End Z').onChange(onChange)
     fCam.add(cfg, 'targetX', -30, 30, 0.5).name('LookAt Start X').onChange(onChange)
-    fCam.add(cfg, 'targetY', -10, 20, 0.5).name('LookAt Start Y').onChange(onChange)
+    fCam.add(cfg, 'targetY', -5, 25, 0.5).name('LookAt Start Y').onChange(onChange)
     fCam.add(cfg, 'targetZ', -30, 30, 0.5).name('LookAt Start Z').onChange(onChange)
     fCam.add(cfg, 'targetEndX', -30, 30, 0.5).name('LookAt End X').onChange(onChange)
-    fCam.add(cfg, 'targetEndY', -10, 20, 0.5).name('LookAt End Y').onChange(onChange)
+    fCam.add(cfg, 'targetEndY', -5, 25, 0.25).name('LookAt End Y').onChange(onChange)
     fCam.add(cfg, 'targetEndZ', -30, 30, 0.5).name('LookAt End Z').onChange(onChange)
     fCam.add(cfg, 'autoRotate').name('Orbit Auto-Rotate').onChange(onChange)
     fCam.add(cfg, 'autoRotateSpeed', 0.1, 4, 0.1).name('Rotate Speed').onChange(onChange)
     fCam.add(saveActions, 'captureAsStart').name('Use Orbit → Start')
     fCam.add(saveActions, 'captureAsEnd').name('Use Orbit → End')
+    fCam.close()
 
-    const fSky = gui.addFolder('Sky & Atmosphere')
-    fSky.addColor(cfg, 'dawnColor').name('Dawn Sky').onChange(onChange)
-    fSky.addColor(cfg, 'duskColor').name('Dusk Sky').onChange(onChange)
-    fSky.addColor(cfg, 'skyZenithColor').name('Sky Zenith').onChange(onChange)
-    fSky.addColor(cfg, 'skyHorizonColor').name('Sky Horizon').onChange(onChange)
-    fSky.addColor(cfg, 'skyGroundColor').name('Sky Ground Haze').onChange(onChange)
-    fSky.addColor(cfg, 'skyGlowColor').name('Sun Glow').onChange(onChange)
-    fSky.addColor(cfg, 'cloudLitColor').name('Cloud Lit').onChange(onChange)
-    fSky.addColor(cfg, 'cloudShadowColor').name('Cloud Shade').onChange(onChange)
-    fSky.add(cfg, 'fogEnabled').name('Fog Enabled').onChange(onChange)
-    fSky.addColor(cfg, 'fogColor').name('Fog Color').onChange(onChange)
-    fSky.add(cfg, 'fogNear', 5, 160, 1).name('Fog Near').onChange(onChange)
-    fSky.add(cfg, 'fogFar', 30, 450, 1).name('Fog Far').onChange(onChange)
-    fSky.add(cfg, 'toneMapping', ['ACESFilmic', 'Neutral', 'Reinhard', 'Linear']).name('Tone Mapping').onChange(onChange)
-    fSky.add(cfg, 'exposure', 0.25, 2.5, 0.02).name('Exposure').onChange(onChange)
+    const fSky = gui.addFolder('Sky, Sun & Clouds')
+    fSky.add(cfg, 'skyShowSunDisc').name('Show Sun Disc').onChange(onChange)
+    fSky.add(cfg, 'skySunGlow', 0, 80, 0.5).name('Sun Intensity').onChange(onChange)
+    fSky.add(cfg, 'skyMaxRadiance', 1, 16, 0.25).name('Sky HDR Clamp').onChange(onChange)
+    fSky.add(cfg, 'skyTurbidity', 1, 20, 0.2).name('Turbidity (Haze)').onChange(onChange)
+    fSky.add(cfg, 'skyRayleigh', 0, 4, 0.05).name('Rayleigh Scatter').onChange(onChange)
+    fSky.add(cfg, 'skyMieCoefficient', 0, 0.02, 0.0005).name('Mie Glow').onChange(onChange)
+    fSky.add(cfg, 'skyMieDirectionalG', 0, 0.99, 0.01).name('Mie Focus').onChange(onChange)
+    fSky.add(cfg, 'cloudCoverage', 0, 1, 0.02).name('Cloud Coverage').onChange(onChange)
+    fSky.add(cfg, 'cloudDensity', 0, 1, 0.02).name('Cloud Density').onChange(onChange)
+    fSky.add(cfg, 'cloudElevation', 0.05, 1, 0.02).name('Cloud Height').onChange(onChange)
+    fSky.add(cfg, 'cloudScale', 0.00005, 0.001, 0.00002).name('Cloud Scale').onChange(onChange)
+    fSky.add(cfg, 'cloudSpeed', 0, 0.0001, 0.000002).name('Cloud Speed').onChange(onChange)
+    fSky.add(cfg, 'flyCloudsVisible').name('Aerial Mist Clouds').onChange(onChange)
+    fSky.add(cfg, 'flyCloudsOpacity', 0, 1.5, 0.05).name('Mist Cloud Opacity').onChange(onChange)
+    fSky.addColor(cfg, 'cloudLitColor').name('Mist Cloud Lit').onChange(onChange)
+    fSky.addColor(cfg, 'cloudShadowColor').name('Mist Cloud Shade').onChange(onChange)
     fSky.close()
 
-    const fLight = gui.addFolder('Lighting')
+    const fLight = gui.addFolder('Lighting & Shadows')
     fLight.addColor(cfg, 'sunColor').name('Sun Color').onChange(onChange)
     fLight.add(cfg, 'sunIntensity', 0, 8, 0.05).name('Sun Intensity').onChange(onChange)
-    fLight.add(cfg, 'sunStartX', -100, 100, 0.5).name('Sun Start X').onChange(onChange)
-    fLight.add(cfg, 'sunEndX', -100, 100, 0.5).name('Sun End X').onChange(onChange)
-    fLight.add(cfg, 'sunStartY', 2, 50, 0.5).name('Sun Start Y').onChange(onChange)
-    fLight.add(cfg, 'sunEndY', 2, 50, 0.5).name('Sun End Y').onChange(onChange)
-    fLight.add(cfg, 'sunStartZ', -90, 40, 0.5).name('Sun Start Z').onChange(onChange)
-    fLight.add(cfg, 'sunEndZ', -90, 40, 0.5).name('Sun End Z').onChange(onChange)
+    fLight.add(cfg, 'sunStartX', -120, 120, 0.5).name('Sun Start X').onChange(onChange)
+    fLight.add(cfg, 'sunEndX', -120, 120, 0.5).name('Sun End X').onChange(onChange)
+    fLight.add(cfg, 'sunStartY', 2, 70, 0.5).name('Sun Start Y').onChange(onChange)
+    fLight.add(cfg, 'sunEndY', 2, 70, 0.5).name('Sun End Y').onChange(onChange)
+    fLight.add(cfg, 'sunStartZ', -120, 40, 0.5).name('Sun Start Z').onChange(onChange)
+    fLight.add(cfg, 'sunEndZ', -120, 40, 0.5).name('Sun End Z').onChange(onChange)
     fLight.add(cfg, 'shadows').name('Shadows').onChange(onChange)
     fLight.add(cfg, 'shadowBias', -0.005, 0.005, 0.0001).name('Shadow Bias').onChange(onChange)
     fLight.add(cfg, 'shadowNormalBias', 0, 0.5, 0.01).name('Normal Bias').onChange(onChange)
@@ -604,11 +743,60 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     fLight.add(cfg, 'hemiIntensity', 0, 4, 0.05).name('Hemi Intensity').onChange(onChange)
     fLight.addColor(cfg, 'ambientColor').name('Ambient Color').onChange(onChange)
     fLight.add(cfg, 'ambientIntensity', 0, 2, 0.05).name('Ambient Intensity').onChange(onChange)
-    fLight.addColor(cfg, 'fillColor').name('Facade Fill Color').onChange(onChange)
-    fLight.add(cfg, 'fillIntensity', 0, 4, 0.05).name('Facade Fill Intensity').onChange(onChange)
+    fLight.addColor(cfg, 'fillColor').name('Fill Color').onChange(onChange)
+    fLight.add(cfg, 'fillIntensity', 0, 5, 0.05).name('Fill Intensity').onChange(onChange)
+    fLight.add(cfg, 'fillX', -60, 60, 1).name('Fill X').onChange(onChange)
+    fLight.add(cfg, 'fillY', 2, 60, 1).name('Fill Y').onChange(onChange)
+    fLight.add(cfg, 'fillZ', -60, 60, 1).name('Fill Z').onChange(onChange)
     fLight.close()
 
-    const fModel = gui.addFolder('Model Transform')
+    const fPost = gui.addFolder('Post-FX, Fog & Mood')
+    fPost.add(cfg, 'bloomEnabled').name('Bloom Enabled').onChange(onChange)
+    fPost.add(cfg, 'bloomThreshold', 0.4, 4.0, 0.05).name('Bloom Threshold').onChange(onChange)
+    fPost.add(cfg, 'bloomIntensity', 0, 1.0, 0.02).name('Bloom Intensity').onChange(onChange)
+    fPost.add(cfg, 'bloomRadius', 0, 1.0, 0.02).name('Bloom Radius').onChange(onChange)
+    fPost.add(cfg, 'toneMapping', ['ACESFilmic', 'Neutral', 'Reinhard', 'Linear']).name('Tone Mapping').onChange(onChange)
+    fPost.add(cfg, 'exposure', 0.25, 2.5, 0.02).name('Exposure').onChange(onChange)
+    fPost.add(cfg, 'envIntensity', 0, 2.5, 0.05).name('HDRI Reflections').onChange(onChange)
+    fPost.add(cfg, 'fogEnabled').name('Fog Enabled').onChange(onChange)
+    fPost.addColor(cfg, 'fogColor').name('Fog Color').onChange(onChange)
+    fPost.add(cfg, 'fogNear', 5, 200, 1).name('Fog Near').onChange(onChange)
+    fPost.add(cfg, 'fogFar', 30, 550, 5).name('Fog Far').onChange(onChange)
+    fPost.addColor(cfg, 'dawnColor').name('Dawn BG').onChange(onChange)
+    fPost.addColor(cfg, 'duskColor').name('Dusk BG').onChange(onChange)
+    fPost.close()
+
+    const fNature = gui.addFolder('Trees & Grass')
+    fNature.add(cfg, 'windEnabled').name('Wind Enabled').onChange(onChange)
+    fNature.add(cfg, 'windSpeed', 0, 3, 0.05).name('Wind Speed').onChange(onChange)
+    fNature.add(cfg, 'birdsVisible').name('Birds Visible').onChange(onChange)
+    fNature.add(cfg, 'terrainVisible').name('Horizon Terrain').onChange(onChange)
+    fNature.addColor(cfg, 'grassColor').name('Grass Color').onChange(onChange)
+    fNature.add(cfg, 'grassRoughness', 0.2, 1.2, 0.02).name('Grass Roughness').onChange(onChange)
+    fNature.add(cfg, 'grassRepeat', 16, 140, 2).name('Grass Tiling').onChange(onChange)
+    fNature.add(cfg, 'glbGrassBladesVisible').name('Grass Blades (GLB)').onChange(onChange)
+    fNature.add(cfg, 'roadVisible').name('Road Extension').onChange(onChange)
+    fNature.addColor(cfg, 'roadColor').name('Road Color').onChange(onChange)
+    fNature.add(cfg, 'treesVisible').name('Forest Trees (All)').onChange(onChange)
+    fNature.add(cfg, 'bigTreesVisible').name('Big Canopy Trees').onChange(onChange)
+    fNature.add(cfg, 'palmsVisible').name('Coconut Palms').onChange(onChange)
+    fNature.add(cfg, 'islandTreesVisible').name('Island Trees').onChange(onChange)
+    fNature.add(cfg, 'smallTreesVisible').name('Small Trees').onChange(onChange)
+    fNature.add(cfg, 'treesScale', 0.4, 1.8, 0.05).name('Forest Tree Scale').onChange(onChange)
+    fNature.addColor(cfg, 'treesTint').name('Forest Tree Tint').onChange(onChange)
+    fNature.add(cfg, 'glbTreesVisible').name('Core Trees (GLB)').onChange(onChange)
+    fNature.add(cfg, 'shrubsVisible').name('Shrubs & Hedges').onChange(onChange)
+    fNature.add(cfg, 'shrubsScale', 0.4, 1.8, 0.05).name('Shrub Scale').onChange(onChange)
+    fNature.close()
+
+    const fProps = gui.addFolder('Ferns, Pots & Diyas')
+    fProps.add(cfg, 'fernsVisible').name('Ferns (Poly Haven)').onChange(onChange)
+    fProps.add(cfg, 'potsVisible').name('Ceramic Pots').onChange(onChange)
+    fProps.add(cfg, 'diyasVisible').name('Brass Diyas').onChange(onChange)
+    fProps.add(cfg, 'diyaIntensity', 0, 6, 0.1).name('Diya Flame Glow').onChange(onChange)
+    fProps.close()
+
+    const fModel = gui.addFolder('Pavilion Model')
     fModel.add(cfg, 'modelX', -30, 30, 0.25).name('Pos X').onChange(onChange)
     fModel.add(cfg, 'modelY', -20, 20, 0.25).name('Pos Y').onChange(onChange)
     fModel.add(cfg, 'modelZ', -30, 30, 0.25).name('Pos Z').onChange(onChange)
@@ -618,14 +806,16 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
 
     const fSave = gui.addFolder('Save & Export')
     fSave
-      .add(saveActions, 'autoSave')
-      .name('Auto-Save')
-      .onChange((v: boolean) => {
-        autoSave = v
+      .add(cfg, 'autoSave')
+      .name('Auto-Save Config')
+      .onChange(() => {
+        saveFacadeConfig(cfg)
+        notify(cfg.autoSave ? 'Auto-save ON' : 'Auto-save OFF')
       })
-    fSave.add(saveActions, 'saveNow').name('Save to Browser')
-    fSave.add(saveActions, 'copyJSON').name('Copy JSON Config')
+    fSave.add(saveActions, 'saveNow').name('Save Now')
+    fSave.add(saveActions, 'copyJSON').name('Copy JSON')
     fSave.add(saveActions, 'downloadJSON').name('Download JSON')
+    fSave.add(saveActions, 'importJSON').name('Import JSON')
     fSave.add(saveActions, 'resetDefaults').name('Reset Defaults')
 
     const resize = () => {
@@ -728,20 +918,27 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
       skyUniforms.sunPosition.value.copy(sunDir).multiplyScalar(450000)
       skyUniforms.time.value = windTime.value
       for (const fc of flyClouds) {
+        if (!cfg.flyCloudsVisible) {
+          fc.mesh.visible = false
+          continue
+        }
         fc.mesh.position.x = fc.baseX + Math.sin(windTime.value * 0.04) * fc.speed * 18
         fc.mesh.lookAt(camera.position)
         const dist = camera.position.distanceTo(fc.mesh.position)
         const nearFade = THREE.MathUtils.smoothstep(dist, 4.5, 16.0)
         // Fade swoop clouds gently out once camera settles near eye level.
         const altitudeFade = THREE.MathUtils.smoothstep(camera.position.y, 4.5, 11.5)
-        fc.mat.opacity = fc.baseOpacity * nearFade * altitudeFade
+        fc.mat.opacity = fc.baseOpacity * cfg.flyCloudsOpacity * nearFade * altitudeFade
         fc.mesh.visible = fc.mat.opacity > 0.008
       }
       if (!reduced) {
-        windTime.value = (now - windStart) / 1000
-        fly.update(Math.min(elapsed,.2))
+        if (cfg.windEnabled) {
+          windTime.value += delta * cfg.windSpeed
+        }
+        if (cfg.birdsVisible) fly.update(Math.min(elapsed, .2))
         gardenEnv?.update(windTime.value)
       }
+      fly.setVisible?.(cfg.birdsVisible)
       // Once the sun settles, reuse the shadow atlas for the static architecture.
       sun.shadow.autoUpdate = !hero || p !== lastSun
       lastSun = p
@@ -772,6 +969,7 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     return () => {
       disposed = true
       cancelAnimationFrame(raf)
+      window.clearTimeout(saveToastTimer)
       window.removeEventListener('keydown', onKey)
       observer.disconnect()
       stage.removeEventListener('pointermove', track)
@@ -833,6 +1031,17 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
           background: failed ? "url('/images/hero-sunrise.jpg') center / cover" : 'transparent',
         }}
       />
+
+      <button
+        type="button"
+        className="facade-ctrl-toggle"
+        aria-pressed={panelOpen}
+        aria-label={panelOpen ? 'Close 3D Studio controls' : 'Open 3D Studio controls'}
+        onClick={() => setPanelOpen((v) => !v)}
+      >
+        <SlidersHorizontal size={13} aria-hidden="true" />
+        <span>{panelOpen ? 'Close Studio' : 'Studio'}</span>
+      </button>
 
       {panelOpen && toast && (
         <div className="facade-ctrl-toast" role="status">

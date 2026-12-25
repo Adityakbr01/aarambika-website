@@ -80,7 +80,18 @@ export function gardenBirds(scene: THREE.Scene) {
     age = 0
     nearby.visible = true
   }
+  let enabled = true
+  function setVisible(v: boolean) {
+    enabled = v
+    if (!v) {
+      flock.visible = false
+      nearby.visible = false
+    } else if (wait <= 0) {
+      flock.visible = true
+    }
+  }
   function update(dt: number) {
+    if (!enabled) return
     if (nearby.visible) {
       age += dt
       paths.forEach((path,i) => {
@@ -107,5 +118,5 @@ export function gardenBirds(scene: THREE.Scene) {
       wait = random(1,6)
     }
   }
-  return { update, release }
+  return { update, release, setVisible }
 }

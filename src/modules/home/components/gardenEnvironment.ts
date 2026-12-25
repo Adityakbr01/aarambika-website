@@ -9,8 +9,31 @@ export interface GardenEnvironmentConfig {
   onAssetError?: (url: string, err: unknown) => void
 }
 
+export interface GardenEnvironmentOptions {
+  terrainVisible: boolean
+  grassColor: string
+  grassRoughness: number
+  grassRepeat: number
+  roadVisible: boolean
+  roadColor: string
+  treesVisible: boolean
+  bigTreesVisible: boolean
+  palmsVisible: boolean
+  islandTreesVisible: boolean
+  smallTreesVisible: boolean
+  treesScale: number
+  treesTint: string
+  shrubsVisible: boolean
+  shrubsScale: number
+  fernsVisible: boolean
+  potsVisible: boolean
+  diyasVisible: boolean
+  diyaIntensity: number
+}
+
 export interface GardenEnvironmentHandle {
   update: (time: number) => void
+  setOptions: (opts: Partial<GardenEnvironmentOptions>) => void
   dispose: () => void
 }
 
@@ -134,9 +157,11 @@ function createRealInstancedGroup(
   placements: Placement[],
   castShadow: boolean,
   trackInst: (m: THREE.InstancedMesh) => THREE.InstancedMesh,
-): void {
-  if (placements.length === 0) return
+  outMeshes?: THREE.InstancedMesh[],
+): THREE.InstancedMesh[] {
+  if (placements.length === 0) return []
   const dummy = new THREE.Object3D()
+  const created: THREE.InstancedMesh[] = []
 
   for (const part of proto.parts) {
     const im = trackInst(new THREE.InstancedMesh(part.geometry, part.material, placements.length))
@@ -158,6 +183,36 @@ function createRealInstancedGroup(
     im.instanceMatrix.needsUpdate = true
     im.computeBoundingSphere()
     parent.add(im)
+    created.push(im)
+    if (outMeshes) outMeshes.push(im)
+  }
+  return created
+}
+
+function rescaleInstancedGroup(
+  meshes: THREE.InstancedMesh[],
+  proto: FloraPrototype | null,
+  placements: Placement[],
+  scaleMul: number,
+): void {
+  if (!proto || meshes.length === 0 || placements.length === 0) return
+  const dummy = new THREE.Object3D()
+  for (const im of meshes) {
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i]
+      const sy = proto.localScale.y * p.sy * scaleMul
+      dummy.position.set(p.x, p.y - proto.bottomY * sy, p.z)
+      dummy.rotation.set(0, p.yaw, 0)
+      dummy.scale.set(
+        proto.localScale.x * p.sx * scaleMul,
+        sy,
+        proto.localScale.z * p.sz * scaleMul,
+      )
+      dummy.updateMatrix()
+      im.setMatrixAt(i, dummy.matrix)
+    }
+    im.instanceMatrix.needsUpdate = true
+    im.computeBoundingSphere()
   }
 }
 
@@ -385,10 +440,38 @@ export function createGardenEnvironment(
     }
   }
 
-  if (protoBigTree) createRealInstancedGroup(group, protoBigTree, bigTreeSpots, true, trackInst)
-  if (protoPalm) createRealInstancedGroup(group, protoPalm, palmSpots, true, trackInst)
-  if (protoIslandTree) createRealInstancedGroup(group, protoIslandTree, islandTreeSpots, false, trackInst)
-  if (protoSmallTree) createRealInstancedGroup(group, protoSmallTree, smallTreeSpots, true, trackInst)
+  const bigTreesGroup = new THREE.Group()
+  const palmsGroup = new THREE.Group()
+  const islandTreesGroup = new THREE.Group()
+  const smallTreesGroup = new THREE.Group()
+  const shrubsGroup = new THREE.Group()
+  const fernsGroup = new THREE.Group()
+  const potsGroup = new THREE.Group()
+  const diyasGroup = new THREE.Group()
+  group.add(
+    bigTreesGroup,
+    palmsGroup,
+    islandTreesGroup,
+    smallTreesGroup,
+    shrubsGroup,
+    fernsGroup,
+    potsGroup,
+    diyasGroup,
+  )
+
+  const bigTreeMeshes: THREE.InstancedMesh[] = []
+  const palmMeshes: THREE.InstancedMesh[] = []
+  const islandTreeMeshes: THREE.InstancedMesh[] = []
+  const smallTreeMeshes: THREE.InstancedMesh[] = []
+  const shrub02Meshes: THREE.InstancedMesh[] = []
+  const shrub03Meshes: THREE.InstancedMesh[] = []
+  const sorrelMeshes: THREE.InstancedMesh[] = []
+  const tropicalMeshes: THREE.InstancedMesh[] = []
+
+  if (protoBigTree) createRealInstancedGroup(bigTreesGroup, protoBigTree, bigTreeSpots, true, trackInst, bigTreeMeshes)
+  if (protoPalm) createRealInstancedGroup(palmsGroup, protoPalm, palmSpots, true, trackInst, palmMeshes)
+  if (protoIslandTree) createRealInstancedGroup(islandTreesGroup, protoIslandTree, islandTreeSpots, false, trackInst, islandTreeMeshes)
+  if (protoSmallTree) createRealInstancedGroup(smallTreesGroup, protoSmallTree, smallTreeSpots, true, trackInst, smallTreeMeshes)
 
   // Real sculpted understory shrubs & tropical plants lining road verges & garden borders.
   const shrub02Spots: Placement[] = []
@@ -428,10 +511,10 @@ export function createGardenEnvironment(
     }
   }
 
-  if (protoShrub02) createRealInstancedGroup(group, protoShrub02, shrub02Spots, false, trackInst)
-  if (protoShrub03) createRealInstancedGroup(group, protoShrub03, shrub03Spots, false, trackInst)
-  if (protoSorrel) createRealInstancedGroup(group, protoSorrel, sorrelSpots, false, trackInst)
-  if (protoTropical) createRealInstancedGroup(group, protoTropical, tropicalSpots, false, trackInst)
+  if (protoShrub02) createRealInstancedGroup(shrubsGroup, protoShrub02, shrub02Spots, false, trackInst, shrub02Meshes)
+  if (protoShrub03) createRealInstancedGroup(shrubsGroup, protoShrub03, shrub03Spots, false, trackInst, shrub03Meshes)
+  if (protoSorrel) createRealInstancedGroup(shrubsGroup, protoSorrel, sorrelSpots, false, trackInst, sorrelMeshes)
+  if (protoTropical) createRealInstancedGroup(shrubsGroup, protoTropical, tropicalSpots, false, trackInst, tropicalMeshes)
 
   // ==================== 3. Real Downloaded Poly Haven 3D Props (Async GLTF Load) ====================
   const propLoader = new GLTFLoader()
@@ -538,7 +621,7 @@ export function createGardenEnvironment(
         })
         im.instanceMatrix.needsUpdate = true
         im.computeBoundingSphere()
-        group.add(im)
+        fernsGroup.add(im)
         ownGeos.push(mesh.geometry)
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
         ownMats.push(...mats)
@@ -584,7 +667,7 @@ export function createGardenEnvironment(
       })
       im.instanceMatrix.needsUpdate = true
       im.computeBoundingSphere()
-      group.add(im)
+      potsGroup.add(im)
       ownGeos.push(potMesh.geometry)
       const mats = Array.isArray(potMesh.material) ? potMesh.material : [potMesh.material]
       ownMats.push(...mats)
@@ -652,7 +735,7 @@ export function createGardenEnvironment(
         })
         im.instanceMatrix.needsUpdate = true
         im.computeBoundingSphere()
-        group.add(im)
+        diyasGroup.add(im)
         ownGeos.push(mesh.geometry)
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
         ownMats.push(...mats)
@@ -662,9 +745,77 @@ export function createGardenEnvironment(
     (err) => cfg.onAssetError?.('/models/props/brass_diya_lantern/brass_diya_lantern.gltf', err),
   )
 
+  let diyaBaseIntensity = 2.3
+  let lastTreeScale = 1.0
+  let lastShrubScale = 1.0
+  let lastTreeTint = '#ffffff'
+  let lastGrassRepeat = 68
+
+  const setOptions = (opts: Partial<GardenEnvironmentOptions>) => {
+    if (opts.terrainVisible !== undefined) terrain.visible = opts.terrainVisible
+    if (opts.grassColor !== undefined) terrainMat.color.set(opts.grassColor)
+    if (opts.grassRoughness !== undefined) terrainMat.roughness = opts.grassRoughness
+    if (opts.grassRepeat !== undefined && opts.grassRepeat !== lastGrassRepeat) {
+      lastGrassRepeat = opts.grassRepeat
+      for (const tex of [terrainMat.map, terrainMat.normalMap, terrainMat.roughnessMap]) {
+        if (tex) {
+          tex.repeat.set(opts.grassRepeat, opts.grassRepeat)
+          if (tex.image) tex.needsUpdate = true
+        }
+      }
+    }
+    if (opts.roadVisible !== undefined) {
+      leftRoad.visible = opts.roadVisible
+      rightRoad.visible = opts.roadVisible
+    }
+    if (opts.roadColor !== undefined) roadMat.color.set(opts.roadColor)
+
+    const allTrees = opts.treesVisible ?? true
+    if (opts.treesVisible !== undefined || opts.bigTreesVisible !== undefined) {
+      bigTreesGroup.visible = allTrees && (opts.bigTreesVisible ?? bigTreesGroup.visible)
+    }
+    if (opts.treesVisible !== undefined || opts.palmsVisible !== undefined) {
+      palmsGroup.visible = allTrees && (opts.palmsVisible ?? palmsGroup.visible)
+    }
+    if (opts.treesVisible !== undefined || opts.islandTreesVisible !== undefined) {
+      islandTreesGroup.visible = allTrees && (opts.islandTreesVisible ?? islandTreesGroup.visible)
+    }
+    if (opts.treesVisible !== undefined || opts.smallTreesVisible !== undefined) {
+      smallTreesGroup.visible = allTrees && (opts.smallTreesVisible ?? smallTreesGroup.visible)
+    }
+    if (opts.shrubsVisible !== undefined) shrubsGroup.visible = opts.shrubsVisible
+    if (opts.fernsVisible !== undefined) fernsGroup.visible = opts.fernsVisible
+    if (opts.potsVisible !== undefined) potsGroup.visible = opts.potsVisible
+    if (opts.diyasVisible !== undefined) diyasGroup.visible = opts.diyasVisible
+    if (opts.diyaIntensity !== undefined) diyaBaseIntensity = opts.diyaIntensity
+
+    if (opts.treesScale !== undefined && Math.abs(opts.treesScale - lastTreeScale) > 0.001) {
+      lastTreeScale = opts.treesScale
+      rescaleInstancedGroup(bigTreeMeshes, protoBigTree, bigTreeSpots, lastTreeScale)
+      rescaleInstancedGroup(palmMeshes, protoPalm, palmSpots, lastTreeScale)
+      rescaleInstancedGroup(islandTreeMeshes, protoIslandTree, islandTreeSpots, lastTreeScale)
+      rescaleInstancedGroup(smallTreeMeshes, protoSmallTree, smallTreeSpots, lastTreeScale)
+    }
+    if (opts.shrubsScale !== undefined && Math.abs(opts.shrubsScale - lastShrubScale) > 0.001) {
+      lastShrubScale = opts.shrubsScale
+      rescaleInstancedGroup(shrub02Meshes, protoShrub02, shrub02Spots, lastShrubScale)
+      rescaleInstancedGroup(shrub03Meshes, protoShrub03, shrub03Spots, lastShrubScale)
+      rescaleInstancedGroup(sorrelMeshes, protoSorrel, sorrelSpots, lastShrubScale)
+      rescaleInstancedGroup(tropicalMeshes, protoTropical, tropicalSpots, lastShrubScale)
+    }
+    if (opts.treesTint !== undefined && opts.treesTint !== lastTreeTint) {
+      lastTreeTint = opts.treesTint
+      const c = new THREE.Color(opts.treesTint)
+      for (const im of [...bigTreeMeshes, ...palmMeshes, ...islandTreeMeshes, ...smallTreeMeshes]) {
+        for (let i = 0; i < im.count; i++) im.setColorAt(i, c)
+        if (im.instanceColor) im.instanceColor.needsUpdate = true
+      }
+    }
+  }
+
   const update = (time: number) => {
-    const flicker = 2.3 + Math.sin(time * 3.1) * 0.16 + Math.sin(time * 7.4 + 1.2) * 0.08
-    for (const fm of flameMaterials) fm.emissiveIntensity = flicker
+    const flicker = diyaBaseIntensity + Math.sin(time * 3.1) * 0.16 + Math.sin(time * 7.4 + 1.2) * 0.08
+    for (const fm of flameMaterials) fm.emissiveIntensity = Math.max(0, flicker)
   }
 
   const dispose = () => {
@@ -677,5 +828,5 @@ export function createGardenEnvironment(
     if (ownsPbr) pbr.dispose()
   }
 
-  return { update, dispose }
+  return { update, setOptions, dispose }
 }
