@@ -139,37 +139,36 @@ export interface FacadeConfig {
   modelScale: number
 }
 
-export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v13'
+export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v14'
 
 export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   autoSave: true,
 
   mode: 'auto',
   overrideScroll: false,
-  scrollPreview: 0,
+  scrollPreview: 1,
 
-  // Classic fdaf4d3/a102fb5 elevated 3/4 dive framing the pavilion, sunrise sky & forest.
-  fov: 48,
-  fovEnd: 37.92,
-  fovMobile: 44,
+  fov: 31,
+  fovEnd: 42,
+  fovMobile: 52,
   fovMobileEnd: 35,
-  camStartX: -22,
-  camStartY: 24,
-  camStartZ: 42,
+  camStartX: -12.5,
+  camStartY: 11.5,
+  camStartZ: 21,
   camEndX: -12.57,
   camEndY: 1.95,
   camEndZ: 19.45,
   targetX: -1,
   targetY: 3.4,
-  targetZ: 2.5,
+  targetZ: 4,
   targetEndX: -2,
   targetEndY: 1.95,
   targetEndZ: 5.9,
-  autoDuration: 8.2,
-  autoHold: 3,
+  autoDuration: 6.5,
+  autoHold: 1.5,
   autoLoop: false,
   autoRotate: false,
-  autoRotateSpeed: 1.8,
+  autoRotateSpeed: 2.3,
 
   skyTurbidity: 4.5,
   skyRayleigh: 1.45,

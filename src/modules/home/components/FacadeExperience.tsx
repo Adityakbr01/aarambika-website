@@ -302,21 +302,23 @@ export function FacadeExperience({ onReady, onProgress }: SceneProps) {
     controls.autoRotateSpeed = cfg.autoRotateSpeed
     controls.update()
 
-    // Aerial-to-facade centripetal CatmullRomCurve3 descent keeping horizon, sun & forest in frame.
-    const posPoints = [
-      new THREE.Vector3(cfg.camStartX, cfg.camStartY, cfg.camStartZ),
-      new THREE.Vector3(-19.4, 16.2, 34.5),
-      new THREE.Vector3(-16.2, 9.6, 28.0),
-      new THREE.Vector3(-14.0, 4.6, 22.8),
-      new THREE.Vector3(cfg.camEndX, cfg.camEndY, cfg.camEndZ),
-    ]
-    const tgtPoints = [
-      new THREE.Vector3(cfg.targetX, cfg.targetY, cfg.targetZ),
-      new THREE.Vector3(-1.4, 3.6, 3.4),
-      new THREE.Vector3(-1.7, 3.0, 4.4),
-      new THREE.Vector3(-1.9, 2.35, 5.2),
-      new THREE.Vector3(cfg.targetEndX, cfg.targetEndY, cfg.targetEndZ),
-    ]
+    // Smooth descent from configured start pose to end pose without overshooting backward.
+    const posPoints = [0, 0.25, 0.5, 0.75, 1].map(
+      (t) =>
+        new THREE.Vector3(
+          THREE.MathUtils.lerp(cfg.camStartX, cfg.camEndX, t),
+          THREE.MathUtils.lerp(cfg.camStartY, cfg.camEndY, t),
+          THREE.MathUtils.lerp(cfg.camStartZ, cfg.camEndZ, t),
+        ),
+    )
+    const tgtPoints = [0, 0.25, 0.5, 0.75, 1].map(
+      (t) =>
+        new THREE.Vector3(
+          THREE.MathUtils.lerp(cfg.targetX, cfg.targetEndX, t),
+          THREE.MathUtils.lerp(cfg.targetY, cfg.targetEndY, t),
+          THREE.MathUtils.lerp(cfg.targetZ, cfg.targetEndZ, t),
+        ),
+    )
     const posCurve = new THREE.CatmullRomCurve3(posPoints, false, 'centripetal', 0.5)
     const tgtCurve = new THREE.CatmullRomCurve3(tgtPoints, false, 'centripetal', 0.5)
     const curvePos = new THREE.Vector3()
