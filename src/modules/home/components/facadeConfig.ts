@@ -139,7 +139,7 @@ export interface FacadeConfig {
   modelScale: number
 }
 
-export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v14'
+export const FACADE_STORAGE_KEY = 'aarambika:facade-config:v15'
 
 export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   autoSave: true,
@@ -171,16 +171,16 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   autoRotateSpeed: 2.3,
 
   skyTurbidity: 4.5,
-  skyRayleigh: 1.45,
+  skyRayleigh: 0.95,
   skyMieCoefficient: 0.02,
   skyMieDirectionalG: 0.99,
   skyShowSunDisc: true,
   skySunGlow: 80,
-  skyMaxRadiance: 4.5,
-  cloudScale: 0.00091,
-  cloudSpeed: 0.000018,
+  skyMaxRadiance: 9.75,
+  cloudScale: 0.001,
+  cloudSpeed: 0.000012,
   cloudCoverage: 0.48,
-  cloudDensity: 0.56,
+  cloudDensity: 0.48,
   cloudElevation: 0.05,
   flyCloudsVisible: true,
   flyCloudsOpacity: 1.25,
@@ -193,21 +193,19 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   skyGlowColor: '#ffc072',
   cloudLitColor: '#fff2df',
   cloudShadowColor: '#8099c6',
-  fogEnabled: true,
-  // Haze starts beyond the mid-ground meadow so the lawn and far hills stay green;
-  // only the horizon tree line and distant hills soften into warm mist.
+  fogEnabled: false,
   fogColor: '#dfccb6',
-  fogNear: 70,
-  fogFar: 290,
+  fogNear: 17,
+  fogFar: 300,
   exposure: 0.92,
   toneMapping: 'ACESFilmic',
-  envIntensity: 0.68,
+  envIntensity: 0.8,
   bloomEnabled: true,
-  bloomThreshold: 1.6,
-  bloomIntensity: 0.14,
-  bloomRadius: 0.4,
+  bloomThreshold: 4,
+  bloomIntensity: 0.08,
+  bloomRadius: 0.46,
 
-  sunColor: '#ffba70',
+  sunColor: '#f7d169',
   sunIntensity: 3.7,
   sunStartX: 74,
   sunEndX: 72.5,
@@ -218,17 +216,17 @@ export const DEFAULT_FACADE_CONFIG: FacadeConfig = {
   sunZ: -46.2,
   shadows: true,
   shadowBias: -0.0002,
-  shadowNormalBias: 0.025,
+  shadowNormalBias: 0.3,
 
   hemiSkyColor: '#ffe6cc',
   hemiGroundColor: '#6b5442',
-  hemiIntensity: 1.38,
+  hemiIntensity: 2.25,
   ambientColor: '#ffffff',
   ambientIntensity: 0,
   fillColor: '#ffd0a0',
-  fillIntensity: 3.14,
+  fillIntensity: 4.75,
   fillX: 24,
-  fillY: 21,
+  fillY: 13,
   fillZ: 34,
 
   windEnabled: true,
