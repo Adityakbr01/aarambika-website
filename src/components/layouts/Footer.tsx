@@ -62,17 +62,6 @@ export function Footer({ onOpenBooking, onOpenEnquiry }: FooterProps) {
                   Request a Visit
                 </button>
               </li>
-              <li>
-                <a
-                  href="#faq"
-                  onClick={(e) => {
-                    e.preventDefault()
-                    scrollToSection('faq')
-                  }}
-                >
-                  FAQ
-                </a>
-              </li>
             </ul>
           </div>
 

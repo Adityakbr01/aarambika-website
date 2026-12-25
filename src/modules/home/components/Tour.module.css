@@ -1,5 +1,16 @@
 /* ---------- Entrances ---------- */
 
+.entry {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+  gap: clamp(28px, 4.5vw, 64px);
+  padding-block: clamp(44px, 5vw, 68px);
+}
+
+.entry figure {
+  width: min(400px, 100%);
+  margin-inline: auto;
+}
+
 .entry p {
   margin-top: 16px;
   color: var(--ink-soft);
@@ -301,37 +312,6 @@
   border-radius: 0;
 }
 
-/* ---------- Questions / FAQ ---------- */
-
-.questions {
-  align-items: start;
-}
-
-.qa {
-  border-bottom: 1px solid var(--line);
-}
-
-.qa:first-child {
-  border-top: 1px solid var(--line);
-}
-
-.qa > button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  padding: 22px 0;
-  text-align: left;
-  font-family: var(--font-display);
-  font-size: clamp(1.3rem, 2vw, 1.65rem);
-}
-
-.qa > div {
-  padding-bottom: 24px;
-  color: var(--ink-soft);
-}
-
 /* ---------- Invitation ---------- */
 
 .invitation {
@@ -374,6 +354,15 @@
 }
 
 @media (max-width: 960px) {
+  .entry {
+    grid-template-columns: 1fr;
+    padding-block: clamp(40px, 6vw, 56px);
+  }
+
+  .entry figure {
+    width: min(340px, 100%);
+  }
+
   .garden,
   .facts {
     grid-template-columns: 1fr;
@@ -394,10 +383,6 @@
 
   .entry [data-picture] {
     animation: settle 760ms var(--ease) both;
-  }
-
-  .qa > div:not([hidden]) {
-    animation: lift 400ms var(--ease) both;
   }
 
   .marker[aria-pressed='true']::before {

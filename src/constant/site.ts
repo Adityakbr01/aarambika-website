@@ -1,5 +1,5 @@
 /**
- * Single source of truth for Aarambika's public copy, spaces, events, FAQs and visuals.
+ * Single source of truth for Aarambika's public copy, spaces, events and visuals.
  * Non-negotiable guardrails (from docs/PROJECT_MEMORY.md and the handoff PDF):
  * - No street addresses, phone numbers, emails, map pins, prices, hours or social links.
  * - Location is "Bengaluru, Karnataka" only.
@@ -37,13 +37,6 @@ export interface GalleryItem {
   title: string
   caption: string
   alt: string
-}
-
-export interface FaqEntry {
-  id: string
-  question: string
-  answer: string
-  showBookingLink?: boolean
 }
 
 export interface FacilityMarker {
@@ -292,37 +285,3 @@ export const GALLERY_CATEGORIES = [
   'Dining',
   'Celebrations',
 ] as const
-
-export const FAQS: FaqEntry[] = [
-  {
-    id: 'guests',
-    question: 'How many guests can Aarambika host?',
-    answer:
-      'The Grand Convention Hall accommodates up to 400 guests including dining as a single combined figure, subject to final confirmation. Separate seating figures for the rooftop garden and dining spaces are shared directly with your proposal once verified.',
-  },
-  {
-    id: 'food',
-    question: 'Is the kitchen vegetarian?',
-    answer:
-      'Yes. Dining is supported by an enclosed vegetarian kitchen with dedicated preparation, cooking, storage and service areas connected smoothly to the pavilion.',
-  },
-  {
-    id: 'parking',
-    question: 'Is on-site parking available for guests?',
-    answer:
-      'Yes. Dedicated guest parking is positioned on-site along the estate border so arrivals remain unhurried and clear of the garden courts.',
-  },
-  {
-    id: 'visit',
-    question: 'Can we visit the venue in person?',
-    answer:
-      'Use Request a Visit to share your name, mobile number and a brief note. Exact approach pins and directions are shared personally by our team when we call you back.',
-  },
-  {
-    id: 'date',
-    question: 'How do we check if our preferred date is free?',
-    answer:
-      'Submit a booking request with your event type, preferred date or date range, chosen spaces and approximate guest count. Requests do not reserve or block a date automatically — our team will call you to confirm availability.',
-    showBookingLink: true,
-  },
-]

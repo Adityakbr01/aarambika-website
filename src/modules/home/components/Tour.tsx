@@ -6,8 +6,8 @@ import { Facade } from './CinematicHome'
 import { animate } from 'animejs'
 import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, Check, Minus, Plus, Sun, Moon } from 'lucide-react'
-import { DAY, ENTRANCES, FACADE, FACILITIES, FAQS, FOUNTAIN, GATE, NIGHT, OVERVIEW, SITE_META } from '../../../constant/site'
+import { ArrowDownRight, ArrowUpRight, Check, Plus, Sun, Moon } from 'lucide-react'
+import { DAY, ENTRANCES, FACADE, FACILITIES, FOUNTAIN, GATE, NIGHT, OVERVIEW, SITE_META } from '../../../constant/site'
 
 import { GardenReveal } from './GardenReveal'
 import { Picture, PhotoLabel } from './Views'
@@ -199,26 +199,6 @@ export function Location({ open, full = false }: { open: OpenForm; full?: boolea
       <button data-btn className={sharedStyles.btn} onClick={() => open({ kind: 'enquire', message: SITE_META.announcementPrefill })}>Request a visit <ArrowUpRight /></button>
     </div>
     <figure><div data-frame data-drift className={sharedStyles.frame}><Picture src={GATE} alt="The timber gate at sunset" /></div><PhotoLabel src={GATE} /></figure>
-  </section>
-}
-
-export function Questions({ open, full = false }: { open: OpenForm; full?: boolean }) {
-  const [active, setActive] = useState('')
-  const Heading = full ? 'h1' : 'h2'
-  return <section data-wrap className={clsx(sharedStyles.wrap, sharedStyles.section, sharedStyles.split, styles.questions)} id="faq">
-    <div><Heading>Before <em>you visit.</em></Heading>{!full && <a href="/faq" data-link className={sharedStyles.link}>All questions <ArrowUpRight /></a>}</div>
-    <div data-sequence>{FAQS.map(item => <div className={styles.qa} key={item.id}>
-      <button aria-expanded={active === item.id} aria-controls={'answer-' + item.id} onClick={() => setActive(active === item.id ? '' : item.id)}>
-        {item.question}{active === item.id ? <Minus /> : <Plus />}
-      </button>
-      <div id={'answer-' + item.id} hidden={active !== item.id}>
-        <p>{item.answer}</p>
-        <div data-actions className={sharedStyles.actions}>
-          <button data-link className={sharedStyles.link} onClick={() => open({ kind: 'enquire', message: item.question })}>Ask our team <ArrowUpRight /></button>
-          {item.showBookingLink && <button data-link className={sharedStyles.link} onClick={() => open({ kind: 'booking' })}>Booking <ArrowUpRight /></button>}
-        </div>
-      </div>
-    </div>)}</div>
   </section>
 }
 

@@ -10,7 +10,7 @@ import { NAV_LINKS, FACADE, HALL, ROOF, SITE_META } from '../../../constant/site
 import { SplitText, gsap, useGSAP } from '../../../lib/gsap'
 import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
 import { getLenis } from '../../../hooks/useSmoothScroll'
-import { Actions, Amenities, Dining, Entrances, Facts, Gardens, Hero, Invitation, Location, Questions } from './Tour'
+import { Actions, Amenities, Dining, Entrances, Facts, Gardens, Hero, Invitation, Location } from './Tour'
 import { Gallery, PhotoLabel, Picture } from './Views'
 import { Occasions } from './Occasions'
 import { Spaces } from './Spaces'
@@ -73,7 +73,6 @@ function Details({ path, open }: { path: string; open: OpenForm }) {
   if (path === '/about') return <About {...pages['/about']} />
   if (path === '/amenities') return <Amenities full />
   if (path === '/gallery') return <Gallery full />
-  if (path === '/faq') return <Questions full open={open} />
   if (path === '/contact') return <Location full open={open} />
   if (path === '/celebrations') return <Occasions full open={open} />
   if (path === '/dining') return <Dining full open={open} />
@@ -103,7 +102,7 @@ function Footer({ open, home }: { open: OpenForm; home: boolean }) {
           </div>
           <div><h3>Venue</h3><a href="/about"><FlipText>About</FlipText></a><a href="/#spaces"><FlipText>Spaces</FlipText></a><a href="/spaces/hall"><FlipText>Grand Hall</FlipText></a><a href="/spaces/roof-garden"><FlipText>Rooftop Garden</FlipText></a></div>
           <div><h3>Plan</h3><a href="/celebrations"><FlipText>Celebrations</FlipText></a><a href="/dining"><FlipText>Dining</FlipText></a><a href="/amenities"><FlipText>Amenities</FlipText></a><a href="/gallery"><FlipText>Gallery</FlipText></a></div>
-          <div><h3>Contact</h3><a href="/contact"><FlipText>Directions</FlipText></a><a href="/faq"><FlipText>FAQ</FlipText></a>
+          <div><h3>Contact</h3><a href="/contact"><FlipText>Directions</FlipText></a>
             <button onClick={() => open({ kind: 'booking' })}><FlipText>Booking</FlipText></button>
             <button onClick={() => open({ kind: 'enquire' })}><FlipText>Enquiry</FlipText></button>
           </div>
@@ -209,7 +208,6 @@ function SitePage({ path }: { path: string }) {
       <nav data-lenis-prevent={menu || undefined} id="nav" aria-label="Main navigation">
         {NAV_LINKS.map(item => <a key={item.href} href={'/' + item.href}><FlipText>{item.label}</FlipText></a>)}
         <a className={styles.mobileLink} href="/amenities"><FlipText>Amenities</FlipText></a>
-        <a className={styles.mobileLink} href="/faq"><FlipText>FAQ</FlipText></a>
         <a className={styles.mobileLink} href="/booking"><FlipText>Booking</FlipText></a>
         <a className={styles.mobileLink} href="/enquire"><FlipText>Enquiry</FlipText></a>
       </nav>
@@ -231,7 +229,6 @@ function SitePage({ path }: { path: string }) {
         <Amenities />
         <Gallery />
         <Location open={open} />
-        <Questions open={open} />
         <Invitation open={open} />
       </> : <>
         <Details path={path} open={open} />
