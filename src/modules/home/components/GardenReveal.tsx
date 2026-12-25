@@ -1,3 +1,5 @@
+import clsx from 'clsx'
+import styles from './GardenReveal.module.css'
 import { ArrowRight } from 'lucide-react'
 
 export function GardenReveal({
@@ -14,44 +16,44 @@ export function GardenReveal({
   const isDeterminate = pct !== null
 
   return (
-    <div className="garden-curtain" data-determinate={isDeterminate} inert={!loading}>
-      <div className="garden-curtain__door garden-curtain__door--left" aria-hidden="true" />
-      <div className="garden-curtain__door garden-curtain__door--right" aria-hidden="true" />
-      <div className="garden-curtain__frame" aria-hidden="true">
-        <span className="gc-corner gc-tl" />
-        <span className="gc-corner gc-tr" />
-        <span className="gc-corner gc-bl" />
-        <span className="gc-corner gc-br" />
+    <div className={styles.gardenCurtain} data-determinate={isDeterminate} inert={!loading}>
+      <div className={clsx(styles.gardenCurtainDoor, styles.gardenCurtainDoorLeft)} aria-hidden="true" />
+      <div className={clsx(styles.gardenCurtainDoor, styles.gardenCurtainDoorRight)} aria-hidden="true" />
+      <div className={styles.gardenCurtainFrame} aria-hidden="true">
+        <span className={clsx(styles.gcCorner, styles.gcTl)} />
+        <span className={clsx(styles.gcCorner, styles.gcTr)} />
+        <span className={clsx(styles.gcCorner, styles.gcBl)} />
+        <span className={clsx(styles.gcCorner, styles.gcBr)} />
       </div>
 
-      <div className="garden-curtain__inner">
-        <span className="garden-curtain__spacer" aria-hidden="true" />
+      <div className={styles.gardenCurtainInner}>
+        <span className={styles.gardenCurtainSpacer} aria-hidden="true" />
 
-        <div className="arrival-title">
-          <svg className="arrival-crest" viewBox="0 0 120 136" fill="none" aria-hidden="true">
+        <div className={styles.arrivalTitle}>
+          <svg className={styles.arrivalCrest} viewBox="0 0 120 136" fill="none" aria-hidden="true">
             <path
-              className="crest-stroke crest-gable"
+              className={clsx(styles.crestStroke, styles.crestGable)}
               pathLength="100"
               d="M14 48 L60 12 L106 48"
               stroke="var(--champagne)"
               strokeWidth="0.7"
             />
             <path
-              className="crest-stroke crest-outer"
+              className={clsx(styles.crestStroke, styles.crestOuter)}
               pathLength="100"
               d="M28 118 V66 C28 48.327 42.327 34 60 34 C77.673 34 92 48.327 92 66 V118"
               stroke="var(--ivory)"
               strokeWidth="0.95"
             />
             <path
-              className="crest-stroke crest-inner"
+              className={clsx(styles.crestStroke, styles.crestInner)}
               pathLength="100"
               d="M41 118 V70 C41 59.507 49.507 51 60 51 C70.493 51 79 59.507 79 70 V118"
               stroke="var(--champagne)"
               strokeWidth="0.85"
             />
             <line
-              className="crest-stroke crest-seam"
+              className={clsx(styles.crestStroke, styles.crestSeam)}
               pathLength="100"
               x1="60"
               y1="51"
@@ -62,7 +64,7 @@ export function GardenReveal({
               opacity="0.38"
             />
             <path
-              className="crest-lotus"
+              className={styles.crestLotus}
               pathLength="100"
               d="M60 72 C55.2 82.2 55.2 92.6 60 101.5 C64.8 92.6 64.8 82.2 60 72 Z"
               fill="var(--champagne)"
@@ -71,7 +73,7 @@ export function GardenReveal({
               strokeWidth="0.95"
             />
             <line
-              className="crest-stroke crest-base"
+              className={clsx(styles.crestStroke, styles.crestBase)}
               pathLength="100"
               x1="12"
               y1="118"
@@ -82,21 +84,21 @@ export function GardenReveal({
             />
           </svg>
 
-          <div className="arrival-name" aria-hidden="true">
+          <div className={styles.arrivalName} aria-hidden="true">
             <span>Aarambika</span>
           </div>
-          <p className="arrival-place">Bengaluru, Karnataka</p>
+          <p className={styles.arrivalPlace}>Bengaluru, Karnataka</p>
 
-          <div className="arrival-progress">
-            <div className="arrival-line" aria-hidden="true">
+          <div className={styles.arrivalProgress}>
+            <div className={styles.arrivalLine} aria-hidden="true">
               <span
-                className="arrival-line__fill"
+                className={styles.arrivalLineFill}
                 style={isDeterminate ? { transform: `scaleX(${pct / 100})` } : undefined}
               />
             </div>
-            <div className="arrival-meta">
-              <span className="arrival-status">{statusLabel}</span>
-              {isDeterminate && <span className="arrival-pct">{pct}%</span>}
+            <div className={styles.arrivalMeta}>
+              <span className={styles.arrivalStatus}>{statusLabel}</span>
+              {isDeterminate && <span className={styles.arrivalPct}>{pct}%</span>}
             </div>
           </div>
 
@@ -105,7 +107,7 @@ export function GardenReveal({
           </span>
         </div>
 
-        <button type="button" onClick={skip} className="arrival-skip">
+        <button type="button" onClick={skip} className={styles.arrivalSkip}>
           <span>Skip 3D</span>
           <ArrowRight size={14} strokeWidth={1.6} aria-hidden="true" />
         </button>

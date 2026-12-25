@@ -1,10 +1,12 @@
 import * as THREE from 'three'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { createPbrLibrary, type PbrUpgradeHandle } from './pbrMaterials'
 
 export interface GardenEnvironmentConfig {
   groundY: number
   maxAniso?: number
+  manager?: THREE.LoadingManager
   pbr?: PbrUpgradeHandle
   onAssetError?: (url: string, err: unknown) => void
 }
@@ -32,6 +34,7 @@ export interface GardenEnvironmentOptions {
 }
 
 export interface GardenEnvironmentHandle {
+  cull: (camera: THREE.Camera, sun: THREE.DirectionalLight, fill: THREE.DirectionalLight) => void
   update: (time: number) => void
   setOptions: (opts: Partial<GardenEnvironmentOptions>) => void
   dispose: () => void
@@ -228,6 +231,7 @@ function rescaleInstancedGroup(
   if (!proto || meshes.length === 0 || placements.length === 0) return
   const dummy = new THREE.Object3D()
   for (const im of meshes) {
+    im.count = placements.length
     for (let i = 0; i < placements.length; i++) {
       const p = placements[i]
       const sy = proto.localScale.y * p.sy * scaleMul
@@ -255,7 +259,7 @@ export function createGardenEnvironment(
   const groundY = cfg.groundY
   const aniso = Math.max(1, Math.min(8, cfg.maxAniso ?? 4))
   const ownsPbr = !cfg.pbr
-  const pbr = cfg.pbr ?? createPbrLibrary(aniso)
+  const pbr = cfg.pbr ?? createPbrLibrary(aniso, cfg.manager)
 
   const group = new THREE.Group()
   group.name = 'aarambika-garden-env'
@@ -292,22 +296,11 @@ export function createGardenEnvironment(
 
   // ==================== 1. Seamless Rolling Horizon Terrain (Unified with GLB Lawn Grass PBR) ====================
   const grassSet = pbr.getSet('grass')
-  let lawnMap: THREE.Texture = grassSet.map
-  let lawnNormal: THREE.Texture = grassSet.normalMap
-  let lawnRough: THREE.Texture = grassSet.roughnessMap
-  let foundGlbLawn = false
+  let lawn: THREE.MeshStandardMaterial | undefined
   gltfRoot.traverse((o) => {
-    if (foundGlbLawn || !(o instanceof THREE.Mesh)) return
+    if (lawn || !(o instanceof THREE.Mesh)) return
     const mats = Array.isArray(o.material) ? o.material : [o.material]
-    for (const m of mats) {
-      if (m instanceof THREE.MeshStandardMaterial && m.name === 'Lawn grass' && m.map) {
-        lawnMap = m.map
-        if (m.normalMap) lawnNormal = m.normalMap
-        if (m.roughnessMap) lawnRough = m.roughnessMap
-        foundGlbLawn = true
-        break
-      }
-    }
+    lawn = mats.find(m => m instanceof THREE.MeshStandardMaterial && m.name === 'Lawn grass' && m.map)
   })
 
   const terrainGeo = trackGeo(new THREE.PlaneGeometry(840, 840, 128, 128))
@@ -353,10 +346,10 @@ export function createGardenEnvironment(
       // Neutral base; FacadeExperience tints terrain + GLB lawn together with `grassColor`.
       color: '#ffffff',
       vertexColors: true,
-      map: tiledClone(lawnMap, 200, 200),
-      normalMap: tiledClone(lawnNormal, 200, 200),
+      map: tiledClone(lawn?.map ?? grassSet.map, 200, 200),
+      normalMap: tiledClone(lawn?.normalMap ?? grassSet.normalMap, 200, 200),
       normalScale: new THREE.Vector2(0.55, 0.55),
-      roughnessMap: tiledClone(lawnRough, 200, 200),
+      roughnessMap: tiledClone(lawn?.roughnessMap ?? grassSet.roughnessMap, 200, 200),
       roughness: 1.0,
       metalness: 0,
       envMapIntensity: 0.42,
@@ -403,8 +396,34 @@ export function createGardenEnvironment(
   const mountainsGroup = new THREE.Group()
   mountainsGroup.name = 'aarambika-mountain-range'
   group.add(mountainsGroup)
+  // A sphere around an entire ridge often contains the camera. Test its
+  // local box instead. These static background tiles cast no shadows.
+  const projectionView = new THREE.Matrix4()
+  const localClip = new THREE.Matrix4()
+  const frustum = new THREE.Frustum()
+  const cull = (camera: THREE.Camera, sun: THREE.DirectionalLight, fill: THREE.DirectionalLight) => {
+    camera.updateMatrixWorld()
+    projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(projectionView)
+    // A plant outside the shot can still cast a visible shadow.
+    for (const light of [sun, fill]) {
+      if (light.castShadow && (light.shadow.autoUpdate || light.shadow.needsUpdate)) {
+        light.updateMatrixWorld()
+        light.shadow.updateMatrices(light)
+      }
+    }
+    for (const batch of plants) batch(frustum, sun, fill)
+    if (!mountainsGroup.visible) return
+    for (const tile of mountainsGroup.children) {
+      frustum.setFromProjectionMatrix(localClip.multiplyMatrices(projectionView, tile.matrixWorld))
+      for (const part of tile.children) {
+        if (part instanceof THREE.Mesh) part.visible = frustum.intersectsBox(part.geometry.boundingBox)
+      }
+    }
+  }
   const mountainRng = mulberry32(7741)
-  new GLTFLoader()
+  new GLTFLoader(cfg.manager)
+    .setMeshoptDecoder(MeshoptDecoder)
     .loadAsync(MOUNTAIN_ASSET_URL)
     .then((gltf) => {
       if (disposed) {
@@ -451,6 +470,7 @@ export function createGardenEnvironment(
           ownMats.push(src)
         }
         if (!ownGeos.includes(o.geometry)) ownGeos.push(o.geometry)
+        o.geometry.computeBoundingBox()
         parts.push({ geometry: o.geometry, material: painted })
       })
       // Arrange full 6 km tiles in a ring so crest lines run around the horizon; lower baseY
@@ -460,7 +480,6 @@ export function createGardenEnvironment(
         const holder = new THREE.Group()
         for (const part of parts) {
           const mesh = new THREE.Mesh(part.geometry, part.material)
-          mesh.frustumCulled = false
           mesh.matrixAutoUpdate = false
           holder.add(mesh)
         }
@@ -817,8 +836,76 @@ export function createGardenEnvironment(
   if (protoShrub03) createRealInstancedGroup(meadowGroup, protoShrub03, meadowShrubSpots, false, trackInst, meadowShrubMeshes)
   if (protoSorrel) createRealInstancedGroup(meadowGroup, protoSorrel, meadowSorrelSpots, false, trackInst, meadowSorrelMeshes)
 
+  // Snapshot just the static vegetation batches. Props loaded below have their
+  // own transforms. Keep the source matrices intact when packing visible rows.
+  const plants = instanced.map(mesh => {
+    const matrices = mesh.instanceMatrix
+    const capacity = matrices.count
+    const source = new Float32Array(capacity * 16)
+    const bounds = Array.from({ length: capacity }, () => new THREE.Sphere())
+    const matrix = new THREE.Matrix4()
+    const indices = new Int32Array(capacity).fill(-1)
+    let version = -1
+    let shadowCount = 0
+    let count = 0
+    let changed = false
+    // Pack casters first. Both passes share one upload, but the shadow
+    // pass skips distant plants outside the lights' projection.
+    if (mesh.castShadow) {
+      mesh.onBeforeShadow = () => { mesh.count = shadowCount }
+      mesh.onAfterShadow = () => { mesh.count = count }
+    }
+    const append = (i: number) => {
+      if (indices[count] !== i) {
+        indices[count] = i
+        matrices.array.set(source.subarray(i * 16, i * 16 + 16), count * 16)
+        changed = true
+      }
+      count++
+    }
+    const casting = new Uint8Array(capacity)
+    matrices.setUsage(THREE.DynamicDrawUsage)
+    return (view: THREE.Frustum, sun: THREE.DirectionalLight, fill: THREE.DirectionalLight) => {
+      if (!mesh.parent?.visible) return
+      // Studio rescaling writes every original placement again.
+      if (version !== matrices.version) {
+        source.set(matrices.array)
+        indices.fill(-1)
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere()
+        for (let i = 0; i < capacity; i++) {
+          matrix.fromArray(source, i * 16)
+          bounds[i].copy(mesh.geometry.boundingSphere!)
+          bounds[i].radius += 0.4 // conservative margin for vertex wind
+          bounds[i].applyMatrix4(matrix)
+        }
+        version = matrices.version
+      }
+      const shadow = mesh.castShadow && sun.castShadow && (sun.shadow.autoUpdate || sun.shadow.needsUpdate)
+      const fillShadow = mesh.castShadow && fill.castShadow && (fill.shadow.autoUpdate || fill.shadow.needsUpdate)
+      count = 0
+      changed = false
+      if (shadow || fillShadow) {
+        for (let i = 0; i < capacity; i++) {
+          casting[i] = Number((shadow && sun.shadow.getFrustum().intersectsSphere(bounds[i]))
+            || (fillShadow && fill.shadow.getFrustum().intersectsSphere(bounds[i])))
+          if (casting[i]) append(i)
+        }
+      }
+      shadowCount = count
+      for (let i = 0; i < capacity; i++) {
+        if (shadowCount && casting[i]) continue
+        if (view.intersectsSphere(bounds[i])) append(i)
+      }
+      mesh.count = count
+      if (changed) {
+        matrices.needsUpdate = true
+        version = matrices.version
+      }
+    }
+  })
+
   // ==================== 3. Real Downloaded Poly Haven 3D Props (Async GLTF Load) ====================
-  const propLoader = new GLTFLoader()
+  const propLoader = new GLTFLoader(cfg.manager)
   const flameMaterials: THREE.MeshStandardMaterial[] = []
   const disposePropScene = (root: THREE.Object3D) => {
     root.traverse((o) => {
@@ -1112,7 +1199,7 @@ export function createGardenEnvironment(
       lastTreeTint = opts.treesTint
       const c = new THREE.Color(opts.treesTint)
       for (const im of [...bigTreeMeshes, ...palmMeshes, ...islandTreeMeshes, ...smallTreeMeshes]) {
-        for (let i = 0; i < im.count; i++) im.setColorAt(i, c)
+        for (let i = 0; i < im.instanceMatrix.count; i++) im.setColorAt(i, c)
         if (im.instanceColor) im.instanceColor.needsUpdate = true
       }
     }
@@ -1133,5 +1220,5 @@ export function createGardenEnvironment(
     if (ownsPbr) pbr.dispose()
   }
 
-  return { update, setOptions, dispose }
+  return { update, cull, setOptions, dispose }
 }

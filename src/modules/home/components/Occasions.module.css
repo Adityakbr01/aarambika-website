@@ -1,0 +1,139 @@
+/* ---------- Celebrations / Occasions horizontal rail ---------- */
+
+.occasions {
+  position: relative;
+  background: var(--ivory-2);
+  border-block: 1px solid var(--line);
+  padding-block: clamp(64px, 8vw, 108px);
+}
+
+.occasions[data-track] {
+  height: calc(100svh - var(--header-h) + var(--travel, 0px) + 2px);
+  padding-block: 0;
+}
+
+.occasions[data-track] .occasionPanel {
+  position: sticky;
+  top: var(--header-h);
+  height: calc(100svh - var(--header-h));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.occasions[data-track] .occasionRow {
+  overflow-x: hidden;
+  scroll-snap-type: none;
+  touch-action: pan-y pinch-zoom;
+}
+
+.occasions[data-track] .occasionPanel::after {
+  content: '';
+  height: 2px;
+  margin-top: 16px;
+  background: linear-gradient(to right, var(--gold-ink) 0 0) left / calc(100% * var(--progress, 0)) 100% no-repeat, var(--line);
+}
+
+.word {
+  white-space: nowrap;
+}
+
+.word > span {
+  display: inline-block;
+}
+
+.occasionRow {
+  position: relative;
+  flex: none;
+  display: flex;
+  gap: clamp(18px, 2.2vw, 28px);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 8px;
+}
+
+.occasionRow article {
+  flex: none;
+  width: clamp(275px, 29vw, 370px);
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.occasionImage {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--forest);
+}
+
+.occasionImage img,
+.occasionImage [data-picture] {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.occasionRow article p {
+  font-size: 14.5px;
+  color: var(--ink-soft);
+}
+
+.occasionRow article [data-link] {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.eventList .occasionRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: visible;
+}
+
+.eventList .occasionRow article {
+  width: auto;
+}
+
+@media (max-width: 960px) {
+  .eventList .occasionRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px), (max-height: 760px) {
+  .occasions .occasionPanel h2 {
+    font-size: clamp(1.85rem, 6.7vw, 2.6rem);
+  }
+  .occasions .occasionPanel > div:first-child {
+    flex-wrap: nowrap;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .occasions [data-actions] {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .occasions [data-actions] button {
+    width: 36px;
+    height: 36px;
+  }
+  .occasions article {
+    width: min(80vw, 320px);
+    gap: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .occasions .occasionImage img {
+    scale: 1.105;
+    transition: transform 0.75s var(--ease);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .occasions article:hover .occasionImage img {
+    transform: scale(1.035);
+  }
+}

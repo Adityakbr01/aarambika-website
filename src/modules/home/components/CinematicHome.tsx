@@ -1,10 +1,12 @@
+import clsx from 'clsx'
+import gardenRevealStyles from './GardenReveal.module.css'
 import { lazy, Suspense, useEffect } from 'react'
 
 export type SceneProps = { onReady?: (ready: boolean) => void; onProgress?: (fraction: number | null) => void }
 
 function Still({ onReady }: SceneProps) {
   useEffect(() => { onReady?.(false) }, [onReady])
-  return <div className="hero-scene garden-still" />
+  return <div className={clsx(gardenRevealStyles.heroScene, gardenRevealStyles.gardenStill)} />
 }
 
 const Scene = lazy(() => import('./FacadeExperience')
@@ -22,7 +24,7 @@ export function CinematicHome() {
   }, [])
 
   return (
-    <main id="main" className="cinematic">
+    <main id="main" className={gardenRevealStyles.cinematic}>
       <Facade />
     </main>
   )

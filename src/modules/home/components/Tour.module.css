@@ -1,0 +1,434 @@
+/* ---------- Entrances ---------- */
+
+.entry p {
+  margin-top: 16px;
+  color: var(--ink-soft);
+  max-width: 48ch;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.choices button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 18px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--ink-soft);
+  transition: all 0.25s var(--ease);
+}
+
+.choices button[aria-pressed='true'],
+.choices button:hover {
+  background: var(--forest);
+  color: var(--ivory);
+  border-color: var(--forest);
+}
+
+[data-dark] .choices button {
+  border-color: var(--line-dark);
+  color: rgba(248, 245, 238, 0.75);
+}
+
+[data-dark] .choices button[aria-pressed='true'],
+[data-dark] .choices button:hover {
+  background: var(--champagne);
+  color: var(--forest-deep);
+  border-color: var(--champagne);
+}
+
+/* ---------- Facts strip ---------- */
+
+.facts {
+  display: grid;
+  grid-template-columns: 1.35fr repeat(3, 1fr) auto;
+  align-items: center;
+  gap: clamp(20px, 3vw, 40px);
+  padding-block: clamp(44px, 6vw, 72px);
+  border-block: 1px solid var(--line);
+}
+
+.facts a:not([data-link]) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  border-left: 1px solid var(--line);
+  padding-left: 24px;
+}
+
+.facts strong {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.2vw, 2.8rem);
+  font-weight: 400;
+  color: var(--forest-deep);
+  line-height: 1;
+}
+
+/* ---------- Garden ---------- */
+
+.garden {
+  display: grid;
+  grid-template-columns: 1fr 0.95fr 1fr;
+  gap: clamp(24px, 4vw, 56px);
+  align-items: center;
+}
+
+.garden [data-frame] {
+  aspect-ratio: 4 / 5;
+}
+
+.garden p {
+  margin: 18px 0 26px;
+  color: var(--ink-soft);
+}
+
+/* ---------- Dining (day / dusk wipe) ---------- */
+
+.diningScene {
+  min-height: 90svh;
+  gap: 0;
+  align-items: stretch;
+}
+
+.diningText {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(64px, 8vw, 112px) var(--gutter);
+}
+
+.diningText p {
+  margin-top: 16px;
+  max-width: 44ch;
+}
+
+.diningScene figure {
+  position: relative;
+  min-height: 520px;
+}
+
+.diningScene [data-frame] {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+
+.diningScene [data-frame].night {
+  clip-path: inset(0 var(--day, 50%) 0 0);
+  transition: clip-path 0.35s var(--ease);
+}
+
+.timeSwitch {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 4;
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  background: rgba(7, 22, 15, 0.78);
+  border: 1px solid rgba(248, 245, 238, 0.22);
+  border-radius: 999px;
+}
+
+.timeSwitch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  color: rgba(248, 245, 238, 0.78);
+}
+
+.timeSwitch button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.timeSwitch button[aria-pressed='true'] {
+  background: var(--champagne);
+  color: var(--forest-deep);
+}
+
+/* ---------- Amenities / Facilities ---------- */
+
+.facilities figure {
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--forest);
+}
+
+.facilities figure [data-picture],
+.facilities figure img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.marker {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(7, 22, 15, 0.82);
+  color: var(--ivory);
+  border: 1px solid var(--champagne);
+}
+
+.marker[aria-pressed='true'] {
+  background: var(--champagne);
+  color: var(--forest-deep);
+}
+
+.marker svg {
+  width: 15px;
+  height: 15px;
+}
+
+.facilityList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px 0 18px;
+}
+
+.facilityList button {
+  padding: 10px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.facilityList button[aria-pressed='true'],
+.facilityList button:hover {
+  background: var(--forest);
+  color: var(--ivory);
+  border-color: var(--forest);
+}
+
+.facilities p {
+  margin-bottom: 24px;
+  color: var(--ink-soft);
+}
+
+/* ---------- Location ---------- */
+
+.location {
+  gap: 0;
+  align-items: stretch;
+}
+
+.locationText {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  padding: clamp(64px, 8vw, 112px) var(--gutter);
+}
+
+.locationText > [data-sequence] {
+  display: grid;
+  gap: 18px;
+}
+
+.approach {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--line-dark);
+  border-radius: 2px;
+  text-align: left;
+  transition: border-color 0.25s var(--ease), background-color 0.25s var(--ease);
+}
+
+.approach:hover {
+  border-color: var(--champagne);
+  background: rgba(201, 169, 110, 0.08);
+}
+
+.approach span:first-child {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+}
+
+.approach span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--champagne-soft);
+}
+
+.location figure {
+  position: relative;
+  overflow: clip;
+  min-height: 480px;
+}
+
+.location [data-frame] {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+
+/* ---------- Questions / FAQ ---------- */
+
+.questions {
+  align-items: start;
+}
+
+.qa {
+  border-bottom: 1px solid var(--line);
+}
+
+.qa:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.qa > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 22px 0;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 2vw, 1.65rem);
+}
+
+.qa > div {
+  padding-bottom: 24px;
+  color: var(--ink-soft);
+}
+
+/* ---------- Invitation ---------- */
+
+.invitation {
+  position: relative;
+  min-height: 72svh;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.invitation > [data-frame] {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+}
+
+.invitation > [data-frame]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(7, 22, 15, 0.84) 0%, rgba(7, 22, 15, 0.52) 60%, rgba(7, 22, 15, 0.45) 100%);
+}
+
+.invitation > [data-wrap] {
+  position: relative;
+  z-index: 2;
+  padding-block: 88px;
+}
+
+.invitation p {
+  margin-top: 16px;
+  max-width: 44ch;
+}
+
+.innerActions {
+  min-height: auto;
+  padding-block: 56px;
+  background: var(--forest-deep);
+  color: var(--ivory);
+}
+
+@media (max-width: 960px) {
+  .garden,
+  .facts {
+    grid-template-columns: 1fr;
+  }
+  .facts a:not([data-link]) {
+    border-left: 0;
+    padding-left: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .selection {
+    display: block;
+    animation: lift 480ms var(--ease) both;
+  }
+
+  .entry [data-picture] {
+    animation: settle 760ms var(--ease) both;
+  }
+
+  .qa > div:not([hidden]) {
+    animation: lift 400ms var(--ease) both;
+  }
+
+  .marker[aria-pressed='true']::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--gold-bright);
+    border-radius: 50%;
+    animation: ripple 1.35s ease-out 2 both;
+    pointer-events: none;
+  }
+
+  .marker svg, .approach svg, .facts strong, .timeSwitch svg {
+    transition: transform 450ms var(--ease);
+  }
+
+  .marker[aria-pressed='true'] svg { transform: rotate(90deg); }
+  .timeSwitch button[aria-pressed='true'] svg { transform: rotate(35deg); }
+  .approach:is(:hover, :focus-visible) svg { transform: translate(3px, -3px); }
+  .facts a:is(:hover, :focus-visible) strong { transform: translateY(-5px); }
+}
+
+@keyframes lift {
+  from { opacity: 0; translate: 0 12px; }
+}
+
+@keyframes settle {
+  from { opacity: 0.4; scale: 1.065; }
+}
+
+@keyframes ripple {
+  from { opacity: 0.9; scale: 1; }
+  to { opacity: 0; scale: 2; }
+}

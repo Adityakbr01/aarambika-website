@@ -1,3 +1,4 @@
+import sharedStyles from './modules/home/components/Shared.module.css'
 
 import HomePage from './modules/home/pages/HomePage'
 import { useMotionPrefs } from './hooks/useMotionPrefs'
@@ -12,7 +13,7 @@ export default function App() {
 
 
   return (
-    <div className="app-shell">
+    <div className={sharedStyles.appShell}>
 
 
       <HomePage />

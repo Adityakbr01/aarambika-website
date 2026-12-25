@@ -1,8 +1,14 @@
+import clsx from 'clsx'
+import sharedStyles from './Shared.module.css'
+import styles from './LandingPage.module.css'
+import tourStyles from './Tour.module.css'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUp, ArrowUpRight, Menu, X } from 'lucide-react'
 import { BrandMark } from '../../../components/BrandMark'
 import { FluidWordmark } from '../../../components/FluidWordmark'
 import { NAV_LINKS, FACADE, HALL, ROOF, SITE_META } from '../../../constant/site'
+import { SplitText, gsap, useGSAP } from '../../../lib/gsap'
+import { useMotionPrefs } from '../../../hooks/useMotionPrefs'
 import { getLenis } from '../../../hooks/useSmoothScroll'
 import { Actions, Amenities, Dining, Entrances, Facts, Gardens, Hero, Invitation, Location, Questions } from './Tour'
 import { Gallery, PhotoLabel, Picture } from './Views'
@@ -23,7 +29,48 @@ const formAtPath = (): Selection | null => {
   if (location.pathname === '/enquire') return { kind: 'enquire' }
   return null
 }
+function About({ title, src, text }: typeof pages['/about']) {
+  const track = useRef<HTMLDivElement>(null)
+  const copy = useRef<HTMLParagraphElement>(null)
+  const { reducedMotion } = useMotionPrefs()
+
+  useGSAP(() => {
+    if (reducedMotion) return
+    const paragraph = copy.current!
+    const section = paragraph.closest('section')!
+    const start = () => Math.max(0, paragraph.offsetTop - innerHeight * 0.55)
+    const position = () => section.style.setProperty('--about-top', -start() + 'px')
+    position()
+    const split = SplitText.create(paragraph, { type: 'words,chars', tag: 'span' })
+    gsap.from(split.chars, {
+      color: '#babcb8',
+      duration: 8,
+      stagger: 1,
+      ease: 'none',
+      scrollTrigger: {
+        trigger: track.current,
+        onRefreshInit: position,
+        start,
+        end: () => '+=' + (track.current!.offsetHeight - section.offsetHeight),
+        scrub: true,
+      },
+    })
+    return () => {
+      split.revert()
+      section.style.removeProperty('--about-top')
+    }
+  }, { scope: track, dependencies: [reducedMotion], revertOnUpdate: true })
+
+  return <div ref={track} className={styles.aboutTrack}>
+    <section className={clsx(sharedStyles.section, sharedStyles.wrap, sharedStyles.split, styles.detail)}>
+      <figure><Picture src={src} alt={title} eager /><PhotoLabel src={src} /></figure>
+      <div><h1>{title}</h1><p ref={copy}>{text}</p></div>
+    </section>
+  </div>
+}
+
 function Details({ path, open }: { path: string; open: OpenForm }) {
+  if (path === '/about') return <About {...pages['/about']} />
   if (path === '/amenities') return <Amenities full />
   if (path === '/gallery') return <Gallery full />
   if (path === '/faq') return <Questions full open={open} />
@@ -31,32 +78,39 @@ function Details({ path, open }: { path: string; open: OpenForm }) {
   if (path === '/celebrations') return <Occasions full open={open} />
   if (path === '/dining') return <Dining full open={open} />
   const page = pages[path as keyof typeof pages]
-  if (!page) return <section className="wrap section"><h1>Page not found</h1><a href="/" className="link">Back to Aarambika</a></section>
-  return <section className="section wrap split detail">
+  if (!page) return <section data-wrap className={clsx(sharedStyles.wrap, sharedStyles.section)}><h1>Page not found</h1><a href="/" data-link className={sharedStyles.link}>Back to Aarambika</a></section>
+  return <section data-wrap className={clsx(sharedStyles.section, sharedStyles.wrap, sharedStyles.split, styles.detail)}>
     <figure><Picture src={page.src} alt={page.title} eager /><PhotoLabel src={page.src} /></figure>
     <div><h1>{page.title}</h1><p>{page.text}</p></div>
   </section>
 }
 
+function FlipText({ children }: { children: string }) {
+  return <span className={styles.flip}>
+    <span>{children}</span>
+    <span aria-hidden="true">{children}</span>
+  </span>
+}
+
 function Footer({ open, home }: { open: OpenForm; home: boolean }) {
   const [year] = useState(() => new Date().getFullYear())
-  return <footer className="dark">
-    <div className="footer-panel">
-      <div className="wrap">
-        <div className="foot-top">
+  return <footer data-dark className={sharedStyles.dark}>
+    <div data-footer-panel className={styles.footerPanel}>
+      <div data-wrap className={sharedStyles.wrap}>
+        <div className={styles.footTop}>
           <div><a href="/" aria-label="Aarambika home"><BrandMark /></a>
             <p>A Bali-inspired convention hall and rooftop garden in Bengaluru.</p>
           </div>
-          <div><h3>Venue</h3><a href="/about">About</a><a href="/#spaces">Spaces</a><a href="/spaces/hall">Grand Hall</a><a href="/spaces/roof-garden">Rooftop Garden</a></div>
-          <div><h3>Plan</h3><a href="/celebrations">Celebrations</a><a href="/dining">Dining</a><a href="/amenities">Amenities</a><a href="/gallery">Gallery</a></div>
-          <div><h3>Contact</h3><a href="/contact">Directions</a><a href="/faq">FAQ</a>
-            <button onClick={() => open({ kind: 'booking' })}>Booking</button>
-            <button onClick={() => open({ kind: 'enquire' })}>Enquiry</button>
+          <div><h3>Venue</h3><a href="/about"><FlipText>About</FlipText></a><a href="/#spaces"><FlipText>Spaces</FlipText></a><a href="/spaces/hall"><FlipText>Grand Hall</FlipText></a><a href="/spaces/roof-garden"><FlipText>Rooftop Garden</FlipText></a></div>
+          <div><h3>Plan</h3><a href="/celebrations"><FlipText>Celebrations</FlipText></a><a href="/dining"><FlipText>Dining</FlipText></a><a href="/amenities"><FlipText>Amenities</FlipText></a><a href="/gallery"><FlipText>Gallery</FlipText></a></div>
+          <div><h3>Contact</h3><a href="/contact"><FlipText>Directions</FlipText></a><a href="/faq"><FlipText>FAQ</FlipText></a>
+            <button onClick={() => open({ kind: 'booking' })}><FlipText>Booking</FlipText></button>
+            <button onClick={() => open({ kind: 'enquire' })}><FlipText>Enquiry</FlipText></button>
           </div>
-          <a className="circle" aria-label="Back to top" href={home ? '#top' : '/'}><ArrowUp /></a>
+          <a className={sharedStyles.circle} aria-label="Back to top" href={home ? '#top' : '/'}><ArrowUp /></a>
         </div>
         <FluidWordmark text="Aarambika" />
-        <div className="copyright"><span>© {year} Aarambika</span><a href="/privacy">Privacy notice</a></div>
+        <div className={styles.copyright}><span>© {year} Aarambika</span><a href="/privacy"><FlipText>Privacy notice</FlipText></a></div>
       </div>
     </div>
   </footer>
@@ -146,24 +200,24 @@ function SitePage({ path }: { path: string }) {
   const [now] = useState(() => Date.now())
   const notice = import.meta.env.VITE_PREVIEW_START && import.meta.env.VITE_PREVIEW_END &&
     now >= Date.parse(import.meta.env.VITE_PREVIEW_START) && now < Date.parse(import.meta.env.VITE_PREVIEW_END)
-  return <div ref={root} className={home ? 'journey' : 'inner-page'}>
-    <a href="#main" className="skip">Skip to content</a>
-    {home && notice && <div className="notice">{SITE_META.announcement}
+  return <div ref={root} data-journey={home || undefined} data-inner-page={!home || undefined} className={home ? sharedStyles.journey : sharedStyles.innerPage}>
+    <a href="#main" className={sharedStyles.skip}>Skip to content</a>
+    {home && notice && <div data-notice className={sharedStyles.notice}>{SITE_META.announcement}
       <button onClick={() => open({ kind: 'enquire', message: SITE_META.announcementPrefill })}>Request a visit <ArrowUpRight /></button></div>}
-    <header className={menu ? 'menu-active' : ''}>
+    <header className={menu ? styles.menuActive : ''}>
       <a href="/#top" aria-label="Aarambika home"><BrandMark /></a>
       <nav data-lenis-prevent={menu || undefined} id="nav" aria-label="Main navigation">
-        {NAV_LINKS.map(item => <a key={item.href} href={'/' + item.href}>{item.label}</a>)}
-        <a className="mobile-link" href="/amenities">Amenities</a>
-        <a className="mobile-link" href="/faq">FAQ</a>
-        <a className="mobile-link" href="/booking">Booking</a>
-        <a className="mobile-link" href="/enquire">Enquiry</a>
+        {NAV_LINKS.map(item => <a key={item.href} href={'/' + item.href}><FlipText>{item.label}</FlipText></a>)}
+        <a className={styles.mobileLink} href="/amenities"><FlipText>Amenities</FlipText></a>
+        <a className={styles.mobileLink} href="/faq"><FlipText>FAQ</FlipText></a>
+        <a className={styles.mobileLink} href="/booking"><FlipText>Booking</FlipText></a>
+        <a className={styles.mobileLink} href="/enquire"><FlipText>Enquiry</FlipText></a>
       </nav>
-      <div className="quick">
-        <button onClick={() => open({ kind: 'enquire' })}>Enquiry</button>
-        <button className="btn" onClick={() => open({ kind: 'booking' })}>Booking <ArrowUpRight /></button>
+      <div className={styles.quick}>
+        <button onClick={() => open({ kind: 'enquire' })}><FlipText>Enquiry</FlipText></button>
+        <button data-btn className={sharedStyles.btn} onClick={() => open({ kind: 'booking' })}><FlipText>Booking</FlipText> <ArrowUpRight /></button>
       </div>
-      <button ref={headerToggle} className="burger" aria-controls="nav" aria-expanded={menu} aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
+      <button ref={headerToggle} className={styles.burger} aria-controls="nav" aria-expanded={menu} aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
     </header>
     <main id="main" inert={menu}>
       {home ? <>
@@ -181,7 +235,7 @@ function SitePage({ path }: { path: string }) {
         <Invitation open={open} />
       </> : <>
         <Details path={path} open={open} />
-        <div className="wrap inner-actions invitation"><Actions open={open} areaId={detail && 'areaId' in detail ? detail.areaId : undefined} /></div>
+        <div data-wrap className={clsx(sharedStyles.wrap, tourStyles.innerActions, tourStyles.invitation)}><Actions open={open} areaId={detail && 'areaId' in detail ? detail.areaId : undefined} /></div>
       </>}
     </main>
     <Footer home={home} open={open} />

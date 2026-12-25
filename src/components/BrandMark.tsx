@@ -1,8 +1,10 @@
+import clsx from 'clsx'
+import styles from './BrandMark.module.css'
 /** Provisional typographic wordmark, geometric arch-lotus monogram and rotating estate seal. */
 
 export function BrandMark({ className = '' }: { className?: string }) {
   return (
-    <span className={`brand-mark ${className}`}>
+    <span className={clsx(styles.brandMark, className)}>
       <svg
         width="30"
         height="34"
@@ -25,9 +27,9 @@ export function BrandMark({ className = '' }: { className?: string }) {
         <path d="M15 2V5M15 17C13.6 20 13.6 23.2 15 26C16.4 23.2 16.4 20 15 17Z" stroke="#C9A96E" strokeWidth="1.1" />
         <line x1="2" y1="31" x2="28" y2="31" stroke="currentColor" strokeWidth="1.1" />
       </svg>
-      <span className="brand-mark__text">
-        <span className="brand-mark__name">Aarambika</span>
-        <span className="brand-mark__sub">Bengaluru</span>
+      <span className={styles.brandMarkText}>
+        <span className={styles.brandMarkName}>Aarambika</span>
+        <span className={styles.brandMarkSub}>Bengaluru</span>
       </span>
     </span>
   )

@@ -1,5 +1,7 @@
+import clsx from 'clsx'
+import styles from './FluidWordmark.module.css'
 import { useEffect, useRef } from 'react'
-import { createFluidWordmark, type FluidWordmarkHandle } from '../lib/fluidWordmark'
+import type { FluidWordmarkHandle } from '../lib/fluidWordmark'
 import { useMotionPrefs } from '../hooks/useMotionPrefs'
 
 interface FluidWordmarkProps {
@@ -35,13 +37,21 @@ export function FluidWordmark({ text, className = '' }: FluidWordmarkProps) {
         // Fall through with the CSS fallback stack; the canvas still renders.
       }
       if (disposed) return
-      handle = createFluidWordmark(host, canvas, { text })
+      const module = await import('../lib/fluidWordmark').catch(() => null)
+      if (disposed || !module) return
+      handle = module.createFluidWordmark(host, canvas, { text })
       if (handle) host.dataset.fluid = 'on'
     }
-    void start()
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || disposed) return
+      observer.disconnect()
+      void start()
+    }, { rootMargin: '100% 0px' })
+    observer.observe(host)
 
     return () => {
       disposed = true
+      observer.disconnect()
       delete host.dataset.fluid
       handle?.destroy()
       handle = null
@@ -49,9 +59,9 @@ export function FluidWordmark({ text, className = '' }: FluidWordmarkProps) {
   }, [reducedMotion, text])
 
   return (
-    <div ref={hostRef} className={`wordmark ${className}`.trim()} aria-hidden="true">
-      <span className="wordmark__text">{text}</span>
-      <canvas ref={canvasRef} className="wordmark__canvas" aria-hidden="true" />
+    <div ref={hostRef} className={clsx(styles.wordmark, className)} aria-hidden="true">
+      <span className={styles.wordmarkText}>{text}</span>
+      <canvas ref={canvasRef} className={styles.wordmarkCanvas} aria-hidden="true" />
     </div>
   )
 }

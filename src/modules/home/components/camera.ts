@@ -79,7 +79,7 @@ export function createCamera() {
   const loaded = new Map<string, ReturnType<typeof loader.load>>()
   let pose = [0,0,0]
   const draw = () => {
-    if (!host || disposed || !ready || document.hidden || document.querySelector('.request[open],.lightbox[open]')) return
+    if (!host || disposed || !ready || document.hidden || document.querySelector('dialog[open]')) return
     const w = host.clientWidth
     const h = host.clientHeight
     if (!w || !h) return

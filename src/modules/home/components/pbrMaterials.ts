@@ -74,31 +74,31 @@ function configureTexture(
  * Loads real CC0 1K photographic PBR texture sets (Poly Haven + ambientCG) from `/textures/pbr/`.
  * Each set is cached and loaded at most once, with a clean `dispose()` handle.
  */
-export function createPbrLibrary(maxAniso: number): PbrUpgradeHandle {
+export function createPbrLibrary(maxAniso: number, manager?: THREE.LoadingManager): PbrUpgradeHandle {
   const aniso = Math.max(1, Math.min(8, maxAniso))
-  const loader = new THREE.TextureLoader()
-  const cache = new Map<PbrKind, PbrTextureSet>()
-
-  const getSet = (kind: PbrKind): PbrTextureSet => {
-    let set = cache.get(kind)
-    if (!set) {
-      const p = PBR_PATHS[kind]
-      set = {
-        map: configureTexture(loader.load(p.diff), THREE.SRGBColorSpace, aniso),
-        normalMap: configureTexture(loader.load(p.nor), THREE.NoColorSpace, aniso),
-        roughnessMap: configureTexture(loader.load(p.rough), THREE.NoColorSpace, aniso),
-      }
-      cache.set(kind, set)
+  const loader = new THREE.TextureLoader(manager)
+  const cache = new Map<string, THREE.Texture>()
+  const load = (url: string, space: THREE.ColorSpace = THREE.NoColorSpace) => {
+    let texture = cache.get(url)
+    if (!texture) {
+      texture = configureTexture(loader.load(url), space, aniso)
+      cache.set(url, texture)
     }
-    return set
+    return texture
+  }
+
+  // GLB materials often supply their own albedo. Only request missing channels.
+  const getSet = (kind: PbrKind): PbrTextureSet => {
+    const p = PBR_PATHS[kind]
+    return {
+      get map() { return load(p.diff, THREE.SRGBColorSpace) },
+      get normalMap() { return load(p.nor) },
+      get roughnessMap() { return load(p.rough) },
+    }
   }
 
   const dispose = () => {
-    for (const set of cache.values()) {
-      set.map.dispose()
-      set.normalMap.dispose()
-      set.roughnessMap.dispose()
-    }
+    for (const texture of cache.values()) texture.dispose()
     cache.clear()
   }
 
@@ -120,8 +120,9 @@ export function upgradeGltfPbr(
   root: THREE.Object3D,
   envMap: THREE.Texture | null,
   maxAniso: number,
+  manager?: THREE.LoadingManager,
 ): PbrUpgradeHandle {
-  const lib = createPbrLibrary(maxAniso)
+  const lib = createPbrLibrary(maxAniso, manager)
   const aniso = Math.max(1, Math.min(8, maxAniso))
   const ownedClones: THREE.Texture[] = []
 
