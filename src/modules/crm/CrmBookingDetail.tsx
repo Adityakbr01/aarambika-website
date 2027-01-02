@@ -40,10 +40,25 @@ import {
   timeLabel,
   whatsappHref,
 } from './crmUtils';
-import { EmptyState, LoadingState, Spinner, useToast } from './crmUi';
+import { EmptyState, LoadingState, Spinner, tw, type Tone } from './crmUi';
 import { BookingFormModal } from './CrmBookings';
 import type { CrmNavigate } from './crmNav';
-import styles from './Crm.module.css';
+
+const STATUS_PILL_TONES: Record<Tone, string> = {
+  success: 'bg-crm-booked text-white',
+  warning: 'bg-[#f3dfa0] text-[#5c4310]',
+  danger: 'bg-crm-terracotta text-white',
+  info: 'bg-crm-finish text-white',
+  neutral: 'bg-[#e4ded1] text-[#46433b]',
+};
+
+const TIMELINE_DOT_TONES: Record<Tone, string> = {
+  success: 'bg-crm-booked text-white',
+  warning: 'bg-[#f3dfa0] text-[#5c4310]',
+  danger: 'bg-crm-terracotta text-white',
+  info: 'bg-crm-finish text-white',
+  neutral: 'bg-[#d8d1c2] text-crm-ink-soft',
+};
 
 export default function CrmBookingDetail({
   bookingId,
@@ -54,7 +69,6 @@ export default function CrmBookingDetail({
   navigate: CrmNavigate;
   onChanged: () => void;
 }) {
-  const { notify } = useToast();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [halls, setHalls] = useState<Hall[]>([]);
   const [functions, setFunctions] = useState<FunctionItem[]>([]);
@@ -110,9 +124,6 @@ export default function CrmBookingDetail({
       await updateBookingStatus(booking.id, nextStatus);
       setBooking({ ...booking, booking_status: nextStatus });
       onChanged();
-      notify('Booking status updated to ' + nextStatus + '.', 'success');
-    } catch (err) {
-      notify(errorMessage(err, 'Could not update booking status.'), 'error');
     } finally {
       setBusyStatus(false);
     }
@@ -120,25 +131,25 @@ export default function CrmBookingDetail({
 
   if (loading) {
     return (
-      <div className={styles.page}>
-        <section className={styles.card}><LoadingState variant="detail" label="Loading booking details…" /></section>
+      <div className={tw.page}>
+        <section className={tw.card}><LoadingState variant="detail" label="Loading booking details…" /></section>
       </div>
     );
   }
 
   if (error || !booking) {
     return (
-      <div className={styles.page}>
-        <button type="button" className={styles.backLink} onClick={() => navigate('/crm/bookings')}>
+      <div className={tw.page}>
+        <button type="button" className="inline-flex w-fit items-center gap-1.5 text-[12.5px] font-semibold text-crm-muted hover:text-crm-forest-deep" onClick={() => navigate('/crm/bookings')}>
           <ArrowLeft size={16} aria-hidden="true" /> Back to bookings
         </button>
-        <section className={styles.card}>
+        <section className={tw.card}>
           <EmptyState
             icon={<AlertTriangle size={24} />}
             title="Booking unavailable"
             message={error || 'This booking could not be found.'}
             action={
-              <button type="button" className={styles.btnPrimary} onClick={() => void load()}>
+              <button type="button" className={tw.btnPrimary} onClick={() => void load()}>
                 <RefreshCw size={15} aria-hidden="true" /> Retry
               </button>
             }
@@ -159,19 +170,19 @@ export default function CrmBookingDetail({
   );
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeaderRow}>
+    <div className={tw.page}>
+      <header className={tw.pageHeaderRow}>
         <div>
-          <button type="button" className={styles.backLink} onClick={() => navigate('/crm/bookings')}>
+          <button type="button" className="mb-1 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-crm-muted hover:text-crm-forest-deep" onClick={() => navigate('/crm/bookings')}>
             <ArrowLeft size={14} aria-hidden="true" /> Back to bookings
           </button>
-          <h1 className={styles.pageHeading}>{booking.booking_full_name || 'Booking details'}</h1>
-          <p className={styles.pageSubheading}>{functionName} · Booking #{booking.id}</p>
+          <h1 className={tw.pageHeading}>{booking.booking_full_name || 'Booking details'}</h1>
+          <p className={tw.pageSubheading}>{functionName} · Booking #{booking.id}</p>
         </div>
-        <div className={styles.pageHeaderControls}>
-          <div className={styles.statusCell}>
+        <div className={tw.pageHeaderControls}>
+          <div className="inline-flex items-center gap-1.5">
             <select
-              className={clsx(styles.statusSelect, styles['status_' + tone])}
+              className={clsx('crm-status-select h-[30px] cursor-pointer rounded-full pl-3 font-crm-sans text-[11.5px] font-bold', STATUS_PILL_TONES[tone])}
               value={currentStatus}
               onChange={e => void handleStatusChange(e.target.value)}
               disabled={busyStatus}
@@ -181,140 +192,120 @@ export default function CrmBookingDetail({
             </select>
             {busyStatus && <Spinner size={14} />}
           </div>
-          <button type="button" className={styles.btnSoftSm} onClick={() => setEditing(true)}>
+          <button type="button" className={tw.btnSoftSm} onClick={() => setEditing(true)}>
             <Pencil size={14} aria-hidden="true" /> Edit booking
           </button>
         </div>
       </header>
 
-      <section className={styles.detailStrip} aria-label="Booking overview">
-        <div className={styles.detailStripItem}>
-          <Users size={16} strokeWidth={1.7} className={styles.goldLineIcon} aria-hidden="true" />
-          <strong>{booking.booking_full_name || 'Unnamed guest'}</strong>
+      <section className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-2xl border border-crm-line bg-crm-surface px-5 py-3.5 shadow-crm" aria-label="Booking overview">
+        <div className="inline-flex items-center gap-2 text-[13.5px] text-crm-ink-soft">
+          <Users size={16} strokeWidth={1.7} className="text-crm-gold-ink" aria-hidden="true" />
+          <strong className="font-bold text-crm-forest-deep">{booking.booking_full_name || 'Unnamed guest'}</strong>
         </div>
-        <span className={styles.detailStripSep} aria-hidden="true" />
-        <div className={styles.detailStripItem}>
-          <Building2 size={16} strokeWidth={1.7} className={styles.goldLineIcon} aria-hidden="true" />
+        <span className="hidden h-4 w-px bg-crm-line sm:inline-block" aria-hidden="true" />
+        <div className="inline-flex items-center gap-2 text-[13.5px] text-crm-ink-soft">
+          <Building2 size={16} strokeWidth={1.7} className="text-crm-gold-ink" aria-hidden="true" />
           <span>{functionName}</span>
         </div>
-        <span className={styles.detailStripSep} aria-hidden="true" />
-        <div className={styles.detailStripItem}>
+        <span className="hidden h-4 w-px bg-crm-line sm:inline-block" aria-hidden="true" />
+        <div className="inline-flex items-center gap-2 text-[13.5px] text-crm-ink-soft">
           <CalendarDays size={15} strokeWidth={1.7} aria-hidden="true" />
           <span>{formatDateRange(booking.booking_from_date, booking.booking_to_date)}</span>
         </div>
-        <span className={styles.detailStripSep} aria-hidden="true" />
-        <div className={styles.detailStripItem}>
-          <IndianRupee size={15} strokeWidth={1.8} className={styles.goldLineIcon} aria-hidden="true" />
-          <strong>{formatMoney(booking.booking_amount)}</strong>
+        <span className="hidden h-4 w-px bg-crm-line sm:inline-block" aria-hidden="true" />
+        <div className="inline-flex items-center gap-2 text-[13.5px] text-crm-ink-soft">
+          <IndianRupee size={15} strokeWidth={1.8} className="text-crm-gold-ink" aria-hidden="true" />
+          <strong className="font-bold text-crm-forest-deep tabular-nums">{formatMoney(booking.booking_amount)}</strong>
         </div>
       </section>
 
-      <div className={styles.detailGrid}>
-        {/* Left column: booked area chips cleanly above unobstructed transparent courtyard illustration */}
-        <section className={styles.detailVisualCard}>
-          <div className={styles.detailAreaChipBar}>
-            <span className={styles.detailAreaChipLabel}>Reserved spaces</span>
-            <div className={styles.hallChips}>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,0.85fr)]">
+        <section className={clsx(tw.card, 'flex flex-col gap-4')}>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-crm-line pb-3">
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-crm-muted">Reserved spaces</span>
+            <div className={tw.hallChips}>
               {(bookedHallNames.length ? bookedHallNames : ['Venue TBC']).map(name => (
-                <span key={name} className={styles.estateStatusChip + ' ' + styles.chipFree}>
+                <span key={name} className="inline-flex items-center gap-1.5 rounded-full border border-[#c8decb] bg-[#ebf4ec] px-3 py-1 text-xs font-semibold text-[#225a37]">
                   <MapPin size={12} aria-hidden="true" /> {name}
                 </span>
               ))}
             </div>
           </div>
 
-          <div className={styles.detailStage}>
+          <div className="flex flex-1 items-center justify-center rounded-xl bg-crm-tint p-3">
             <img
               src="/images/crm/booking-detail-iso.webp"
               alt="Isometric illustration of Aarambika Convention Hall and Main Dining Courtyard"
-              className={styles.detailImage}
+              className="h-auto max-h-[340px] w-full object-contain"
             />
           </div>
 
-          <div className={styles.detailAreaSpecs}>
-            <div>
-              <Building2 size={17} strokeWidth={1.7} className={styles.goldLineIcon} aria-hidden="true" />
-              <span>
-                <strong>{primaryPin}</strong>
-                <small>{secondaryPin ? `+ ${secondaryPin}` : bookedHallNames.length ? 'Reserved space' : 'Venue TBC'}</small>
+          <div className="grid grid-cols-1 gap-3 border-t border-crm-line pt-3.5 sm:grid-cols-3">
+            <div className="flex items-start gap-2.5">
+              <Building2 size={17} strokeWidth={1.7} className="mt-0.5 flex-none text-crm-gold-ink" aria-hidden="true" />
+              <span className="flex flex-col">
+                <strong className="text-[13px] font-bold text-crm-forest-deep">{primaryPin}</strong>
+                <small className="text-[11.5px] text-crm-muted">{secondaryPin ? `+ ${secondaryPin}` : bookedHallNames.length ? 'Reserved space' : 'Venue TBC'}</small>
               </span>
             </div>
-            <div>
-              <UtensilsCrossed size={17} strokeWidth={1.7} className={styles.goldLineIcon} aria-hidden="true" />
-              <span>
-                <strong>Time slots</strong>
-                <small>
+            <div className="flex items-start gap-2.5">
+              <UtensilsCrossed size={17} strokeWidth={1.7} className="mt-0.5 flex-none text-crm-gold-ink" aria-hidden="true" />
+              <span className="flex flex-col">
+                <strong className="text-[13px] font-bold text-crm-forest-deep">Time slots</strong>
+                <small className="text-[11.5px] text-crm-muted">
                   {booking.times.length
                     ? booking.times.map(t => timeLabel(t.booking_from_time) + '–' + timeLabel(t.booking_to_time)).join(', ')
                     : 'Schedule flexible'}
                 </small>
               </span>
             </div>
-            <div>
-              <MapPin size={17} strokeWidth={1.7} className={styles.goldLineIcon} aria-hidden="true" />
-              <span>
-                <strong>Booking #{booking.id}</strong>
-                <small>{booking.booking_hall_ids.length || 0} {booking.booking_hall_ids.length === 1 ? 'area' : 'areas'} selected</small>
+            <div className="flex items-start gap-2.5">
+              <MapPin size={17} strokeWidth={1.7} className="mt-0.5 flex-none text-crm-gold-ink" aria-hidden="true" />
+              <span className="flex flex-col">
+                <strong className="text-[13px] font-bold text-crm-forest-deep">Booking #{booking.id}</strong>
+                <small className="text-[11.5px] text-crm-muted">{booking.booking_hall_ids.length || 0} {booking.booking_hall_ids.length === 1 ? 'area' : 'areas'} selected</small>
               </span>
             </div>
           </div>
         </section>
 
-        {/* Right column: summary, contact actions, real timeline */}
-        <aside className={styles.detailRail}>
-          <section className={styles.card}>
-            <h2 className={styles.cardHeading}>Booking summary</h2>
-            <dl className={styles.detailDl}>
-              <div>
-                <dt>Venue areas</dt>
-                <dd>{bookedHallNames.length ? bookedHallNames.join(' + ') : 'Not assigned'}</dd>
-              </div>
-              <div>
-                <dt>Event type</dt>
-                <dd>{functionName}</dd>
-              </div>
-              <div>
-                <dt>Event dates</dt>
-                <dd>{formatDateRange(booking.booking_from_date, booking.booking_to_date)}</dd>
-              </div>
-              <div>
-                <dt>Amount</dt>
-                <dd>{formatMoney(booking.booking_amount)}</dd>
-              </div>
-              <div>
-                <dt>Mobile</dt>
-                <dd>{booking.booking_mobile_no || '—'}</dd>
-              </div>
-              {booking.booking_email_id && (
-                <div>
-                  <dt>Email</dt>
-                  <dd>{booking.booking_email_id}</dd>
+        <aside className="flex flex-col gap-4">
+          <section className={tw.card}>
+            <h2 className={tw.cardHeading}>Booking summary</h2>
+            <dl className="mt-3 flex flex-col divide-y divide-[#f0ebe2]">
+              {[
+                ['Venue areas', bookedHallNames.length ? bookedHallNames.join(' + ') : 'Not assigned'],
+                ['Event type', functionName],
+                ['Event dates', formatDateRange(booking.booking_from_date, booking.booking_to_date)],
+                ['Amount', formatMoney(booking.booking_amount)],
+                ['Mobile', booking.booking_mobile_no || '—'],
+                ...(booking.booking_email_id ? [['Email', booking.booking_email_id]] : []),
+                ...(booking.booking_address ? [['Address', booking.booking_address]] : []),
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-start justify-between gap-4 py-2.5 text-[13px]">
+                  <dt className="text-crm-muted">{label}</dt>
+                  <dd className="m-0 text-right font-semibold text-crm-forest-deep">{value}</dd>
                 </div>
-              )}
-              {booking.booking_address && (
-                <div>
-                  <dt>Address</dt>
-                  <dd>{booking.booking_address}</dd>
-                </div>
-              )}
+              ))}
             </dl>
           </section>
 
-          <section className={styles.detailContactCard}>
-            <div className={styles.detailContactRow}>
+          <section className={tw.card}>
+            <div className="flex flex-col gap-2.5">
               {waUrl && (
-                <a className={styles.btnPrimaryWide} href={waUrl} target="_blank" rel="noopener noreferrer">
+                <a className={clsx(tw.btnPrimary, 'w-full')} href={waUrl} target="_blank" rel="noopener noreferrer">
                   <MessageCircle size={16} aria-hidden="true" /> WhatsApp customer
                 </a>
               )}
-              <div className={styles.detailContactSplit}>
+              <div className="grid grid-cols-2 gap-2">
                 {phoneUrl && (
-                  <a className={styles.btnSoft} href={phoneUrl}>
+                  <a className={tw.btnSoft} href={phoneUrl}>
                     <Phone size={15} aria-hidden="true" /> Call
                   </a>
                 )}
                 {booking.booking_email_id && (
-                  <a className={styles.btnSoft} href={'mailto:' + booking.booking_email_id}>
+                  <a className={tw.btnSoft} href={'mailto:' + booking.booking_email_id}>
                     <Mail size={15} aria-hidden="true" /> Email
                   </a>
                 )}
@@ -322,30 +313,32 @@ export default function CrmBookingDetail({
             </div>
           </section>
 
-          <section className={styles.card}>
-            <h2 className={styles.cardHeading}>Booking timeline</h2>
-            <ol className={styles.timeline}>
-              <li className={styles.timelineDone}>
-                <span className={styles.timelineDot}><Check size={12} strokeWidth={2.5} aria-hidden="true" /></span>
-                <span>
-                  <strong>Booking created</strong>
-                  <small>{booking.created_at ? formatDateTime(booking.created_at) : 'Recorded in system'}</small>
+          <section className={tw.card}>
+            <h2 className={tw.cardHeading}>Booking timeline</h2>
+            <ol className="mt-3.5 flex list-none flex-col gap-4 p-0">
+              <li className="relative flex items-start gap-3">
+                <span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-[#e5f1e7] text-[#225a37]"><Check size={12} strokeWidth={2.5} aria-hidden="true" /></span>
+                <span className="flex flex-col">
+                  <strong className="text-[13px] font-bold text-crm-forest-deep">Booking created</strong>
+                  <small className="text-[11.5px] text-crm-muted">{booking.created_at ? formatDateTime(booking.created_at) : 'Recorded in system'}</small>
                 </span>
               </li>
               {booking.updated_at && booking.updated_at !== booking.created_at && (
-                <li className={styles.timelineDone}>
-                  <span className={styles.timelineDot}><Clock3 size={12} strokeWidth={2.2} aria-hidden="true" /></span>
-                  <span>
-                    <strong>Last updated</strong>
-                    <small>{formatDateTime(booking.updated_at)}</small>
+                <li className="relative flex items-start gap-3">
+                  <span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-[#e5f1e7] text-[#225a37]"><Clock3 size={12} strokeWidth={2.2} aria-hidden="true" /></span>
+                  <span className="flex flex-col">
+                    <strong className="text-[13px] font-bold text-crm-forest-deep">Last updated</strong>
+                    <small className="text-[11.5px] text-crm-muted">{formatDateTime(booking.updated_at)}</small>
                   </span>
                 </li>
               )}
-              <li className={clsx(styles.timelineCurrent, styles['timeline_' + tone])}>
-                <span className={styles.timelineDot}><Check size={12} strokeWidth={2.5} aria-hidden="true" /></span>
-                <span>
-                  <strong>Status: {currentStatus}</strong>
-                  <small>
+              <li className="relative flex items-start gap-3">
+                <span className={clsx('grid h-6 w-6 flex-none place-items-center rounded-full', TIMELINE_DOT_TONES[tone])}>
+                  <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+                </span>
+                <span className="flex flex-col">
+                  <strong className="text-[13px] font-bold text-crm-forest-deep">Status: {currentStatus}</strong>
+                  <small className="text-[11.5px] text-crm-muted">
                     {currentStatus === 'Confirmed'
                       ? 'Date confirmed for the guest'
                       : currentStatus === 'Finish'

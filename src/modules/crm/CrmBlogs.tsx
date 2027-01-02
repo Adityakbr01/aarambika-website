@@ -12,6 +12,7 @@ import {
   Italic,
   List,
   Pencil,
+  Pilcrow,
   Plus,
   RefreshCw,
   Search,
@@ -37,16 +38,10 @@ import {
   type CategoryItem,
 } from './crmApi';
 import { activeStatusTone, errorMessage, formatDate } from './crmUtils';
-import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, useToast } from './crmUi';
-import styles from './Crm.module.css';
+import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, tw, useToast } from './crmUi';
 
 function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  return text.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
 const EMPTY_PAGE: PaginationMeta = { currentPage: 1, lastPage: 1, perPage: 10, total: 0, from: null, to: null };
@@ -100,15 +95,8 @@ export default function CrmBlogs() {
     return () => { alive = false; };
   }, [page, query, statusFilter, refreshTick]);
 
-  const reload = () => {
-    setLoading(true);
-    setRefreshTick(t => t + 1);
-  };
-
-  const categoryMap = useMemo(
-    () => new Map(categories.map(c => [String(c.id), c.name])),
-    [categories],
-  );
+  const reload = () => { setLoading(true); setRefreshTick(t => t + 1); };
+  const categoryMap = useMemo(() => new Map(categories.map(c => [String(c.id), c.name])), [categories]);
 
   const toggleStatus = async (blog: BlogRecord) => {
     if (busyId !== null) return;
@@ -149,94 +137,68 @@ export default function CrmBlogs() {
   };
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeaderRow}>
+    <div className={tw.page}>
+      <header className={tw.pageHeaderRow}>
         <div>
-          <h1 className={styles.pageHeading}>Blogs</h1>
-          <p className={styles.pageSubheading}>Publish articles, manage banners, SEO metadata and homepage visibility.</p>
+          <h1 className={tw.pageHeading}>Blogs</h1>
+          <p className={tw.pageSubheading}>Publish articles, manage banners, SEO metadata and homepage visibility.</p>
         </div>
-        <div className={styles.pageHeaderControls}>
-          <button type="button" className={styles.btnSoftSm} onClick={reload} disabled={loading}>
+        <div className={tw.pageHeaderControls}>
+          <button type="button" className={tw.btnSoftSm} onClick={reload} disabled={loading}>
             {loading ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />} Refresh
           </button>
-          <button type="button" className={styles.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
+          <button type="button" className={tw.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
             <Plus size={15} aria-hidden="true" /> New article
           </button>
         </div>
       </header>
 
-      <section className={styles.bookingFilterBar} aria-label="Filter blog articles">
-        <form className={styles.filterSearch} onSubmit={handleSearchSubmit}>
-          <Search size={16} className={styles.searchIcon} aria-hidden="true" />
-          <input
-            className={styles.searchInput}
-            type="search"
-            value={searchInput}
-            onChange={e => setSearchInput(e.target.value)}
-            placeholder="Search articles"
-            aria-label="Search articles"
-          />
+      <section className={tw.filterBar} aria-label="Filter blog articles">
+        <form className={tw.searchWrap} onSubmit={handleSearchSubmit}>
+          <Search size={16} className={tw.searchIcon} aria-hidden="true" />
+          <input className={tw.searchInput} type="search" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="Search articles" aria-label="Search articles" />
           {searchInput && (
-            <button
-              type="button"
-              className={styles.searchClear}
-              onClick={() => { setSearchInput(''); setLoading(true); setPage(1); setQuery(''); }}
-              aria-label="Clear search"
-            >
+            <button type="button" className={tw.searchClear} onClick={() => { setSearchInput(''); setLoading(true); setPage(1); setQuery(''); }} aria-label="Clear search">
               <X size={14} />
             </button>
           )}
         </form>
-        <div className={styles.enquiryTabs} role="group" aria-label="Filter by status">
+        <div className={tw.tabRow} role="group" aria-label="Filter by status">
           {[
             { value: '', label: 'All' },
             { value: 'Active', label: 'Active' },
             { value: 'Inactive', label: 'Inactive' },
           ].map(opt => (
-            <button
-              key={opt.label}
-              type="button"
-              className={clsx(styles.enquiryTab, statusFilter === opt.value && styles.enquiryTabActive)}
-              onClick={() => { setLoading(true); setPage(1); setStatusFilter(opt.value); }}
-            >
+            <button key={opt.label} type="button" className={clsx(tw.tabBtn, statusFilter === opt.value ? tw.tabBtnActive : tw.tabBtnInactive)} onClick={() => { setLoading(true); setPage(1); setStatusFilter(opt.value); }}>
               {opt.label}
             </button>
           ))}
         </div>
       </section>
 
-      <section className={styles.tableCard + ' ' + styles.card}>
+      <section className={tw.tableCard}>
         {loading ? (
           <LoadingState label="Loading blog articles…" />
         ) : error && items.length === 0 ? (
-          <EmptyState
-            icon={<AlertTriangle size={24} />}
-            title="Could not load blogs"
-            message={error}
-            action={<button type="button" className={styles.btnPrimary} onClick={reload}>Retry</button>}
-          />
+          <EmptyState icon={<AlertTriangle size={24} />} title="Could not load blogs" message={error} action={<button type="button" className={tw.btnPrimary} onClick={reload}>Retry</button>} />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<FileText size={24} />}
             title="No blog articles yet"
             message="Draft your first article with banner image, rich formatting and SEO settings."
-            action={
-              <button type="button" className={styles.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
-                <Plus size={15} aria-hidden="true" /> Create article
-              </button>
-            }
+            action={<button type="button" className={tw.btnPrimary} onClick={() => setModal({ mode: 'new' })}><Plus size={15} aria-hidden="true" /> Create article</button>}
           />
         ) : (
-          <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Blog articles">
-            <table className={clsx(styles.table, styles.bookingTable)}>
+          <div className={tw.tableWrap} tabIndex={0} role="region" aria-label="Blog articles">
+            <table className={clsx(tw.table, 'crm-stack-table')}>
               <thead>
                 <tr>
-                  <th>Article</th>
-                  <th>Category</th>
-                  <th>Flags</th>
-                  <th>Created</th>
-                  <th>Status</th>
-                  <th className={styles.thRight}>Actions</th>
+                  <th className={tw.th}>Article</th>
+                  <th className={tw.th}>Category</th>
+                  <th className={tw.th}>Flags</th>
+                  <th className={tw.th}>Created</th>
+                  <th className={tw.th}>Status</th>
+                  <th className={clsx(tw.th, tw.thRight)}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -245,57 +207,35 @@ export default function CrmBlogs() {
                   const isActive = blog.blog_status.toLowerCase() === 'active';
                   const catName = categoryMap.get(blog.blog_categories_ids) || 'General';
                   return (
-                    <tr key={blog.id}>
-                      <td data-label="Article">
-                        <div className={styles.cmsTitleCell}>
-                          <img
-                            src={thumb}
-                            alt=""
-                            className={styles.cmsThumb}
-                            onError={e => { e.currentTarget.src = noImageUrl(); }}
-                          />
-                          <div>
-                            <strong>{blog.blog_title}</strong>
-                            <small>/{blog.blog_slug || '—'}</small>
+                    <tr key={blog.id} className="last:[&>td]:border-b-0">
+                      <td data-label="Article" className={tw.td}>
+                        <div className="flex w-full items-center gap-2.5 text-left">
+                          <img src={thumb} alt="" className="h-10 w-[58px] flex-none rounded-[7px] border border-crm-line bg-crm-bg object-cover" onError={e => { e.currentTarget.src = noImageUrl(); }} />
+                          <div className="min-w-0">
+                            <strong className="block text-[13.5px] font-bold text-crm-forest-deep">{blog.blog_title}</strong>
+                            <small className="block font-mono text-[11px] text-crm-muted">/{blog.blog_slug || '—'}</small>
                           </div>
                         </div>
                       </td>
-                      <td data-label="Category">{catName}</td>
-                      <td data-label="Flags">
-                        <div className={styles.hallChips}>
-                          {blog.blog_featured === '1' && <span className={styles.flagChip}><Star size={11} aria-hidden="true" /> Featured</span>}
-                          {blog.blog_front === '1' && <span className={styles.flagChip}><Home size={11} aria-hidden="true" /> Home</span>}
-                          <span className={styles.mutedText}>{blog.blog_index === '1' ? 'Index' : 'No-Index'}</span>
+                      <td data-label="Category" className={tw.td}>{catName}</td>
+                      <td data-label="Flags" className={tw.td}>
+                        <div className={tw.hallChips}>
+                          {blog.blog_featured === '1' && <span className={tw.flagChip}><Star size={11} aria-hidden="true" /> Featured</span>}
+                          {blog.blog_front === '1' && <span className={tw.flagChip}><Home size={11} aria-hidden="true" /> Home</span>}
+                          <span className={tw.mutedText}>{blog.blog_index === '1' ? 'Index' : 'No-Index'}</span>
                         </div>
                       </td>
-                      <td data-label="Created">{formatDate(blog.created_at)}</td>
-                      <td data-label="Status">
-                        <button
-                          type="button"
-                          className={styles.statusToggleBtn}
-                          onClick={() => void toggleStatus(blog)}
-                          disabled={busyId === blog.id}
-                          title="Click to toggle status"
-                        >
+                      <td data-label="Created" className={tw.td}>{formatDate(blog.created_at)}</td>
+                      <td data-label="Status" className={tw.td}>
+                        <button type="button" className="cursor-pointer border-0 bg-transparent p-0" onClick={() => void toggleStatus(blog)} disabled={busyId === blog.id} title="Click to toggle status">
                           <Badge tone={activeStatusTone(blog.blog_status)}>{isActive ? 'Active' : 'Inactive'}</Badge>
                         </button>
                       </td>
-                      <td className={styles.thRight}>
-                        <div className={styles.eventRowActions}>
-                          <button type="button" className={styles.eventSquareBtn} onClick={() => setViewing(blog)} aria-label="Preview article">
-                            <Eye size={14} />
-                          </button>
-                          <button type="button" className={styles.eventSquareBtn} onClick={() => setModal({ mode: 'edit', id: blog.id })} aria-label="Edit article">
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className={clsx(styles.eventSquareBtn, styles.btnDeactivate)}
-                            onClick={() => setPendingDelete(blog)}
-                            aria-label="Delete article"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                      <td className={clsx(tw.td, tw.thRight)}>
+                        <div className={tw.rowActions}>
+                          <button type="button" className={tw.squareBtn} onClick={() => setViewing(blog)} aria-label="Preview article"><Eye size={14} /></button>
+                          <button type="button" className={tw.squareBtn} onClick={() => setModal({ mode: 'edit', id: blog.id })} aria-label="Edit article"><Pencil size={14} /></button>
+                          <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(blog)} aria-label="Delete article"><Trash2 size={14} /></button>
                         </div>
                       </td>
                     </tr>
@@ -308,14 +248,7 @@ export default function CrmBlogs() {
       </section>
 
       {pagination.total > 0 && (
-        <Pagination
-          page={pagination.currentPage}
-          lastPage={pagination.lastPage}
-          total={pagination.total}
-          from={pagination.from}
-          to={pagination.to}
-          onChange={p => { setLoading(true); setPage(p); }}
-        />
+        <Pagination page={pagination.currentPage} lastPage={pagination.lastPage} total={pagination.total} from={pagination.from} to={pagination.to} onChange={p => { setLoading(true); setPage(p); }} />
       )}
 
       {modal && (
@@ -330,16 +263,12 @@ export default function CrmBlogs() {
 
       {viewing && (
         <Modal title={viewing.blog_title} eyebrow={'/' + viewing.blog_slug} size="lg" onClose={() => setViewing(null)}>
-          <div className={styles.modalBody}>
+          <div className={tw.modalBody}>
             {viewing.blog_banner_image && (
-              <img
-                src={resolveImageUrl(viewing.blog_banner_image, 'Blog', noImageUrl())}
-                alt={viewing.blog_banner_image_alt || viewing.blog_title}
-                className={styles.cmsPreviewBanner}
-              />
+              <img src={resolveImageUrl(viewing.blog_banner_image, 'Blog', noImageUrl())} alt={viewing.blog_banner_image_alt || viewing.blog_title} className="max-h-60 w-full rounded-[10px] border border-crm-line object-cover" />
             )}
-            {viewing.blog_short_description && <p className={styles.cmsExcerpt}>{viewing.blog_short_description}</p>}
-            <div className={styles.cmsArticlePreview} dangerouslySetInnerHTML={{ __html: viewing.blog_description }} />
+            {viewing.blog_short_description && <p className="m-0 text-sm font-medium leading-relaxed text-crm-ink-soft">{viewing.blog_short_description}</p>}
+            <div className="text-[13.5px] leading-[1.68] text-crm-ink" dangerouslySetInnerHTML={{ __html: viewing.blog_description }} />
           </div>
         </Modal>
       )}
@@ -356,10 +285,6 @@ export default function CrmBlogs() {
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* 3-Tab Blog Form Modal (General, Banner Image, SEO & Publishing)             */
-/* -------------------------------------------------------------------------- */
 
 function BlogFormModal({
   blogId,
@@ -418,12 +343,8 @@ function BlogFormModal({
         setFeaturedFlag(blog.blog_featured);
         if (blog.blog_banner_image) setImagePreview(resolveImageUrl(blog.blog_banner_image, 'Blog', ''));
       })
-      .catch(err => {
-        if (alive) setError(errorMessage(err, 'Could not load blog article.'));
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+      .catch(err => { if (alive) setError(errorMessage(err, 'Could not load blog article.')); })
+      .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [blogId, isEdit]);
 
@@ -433,8 +354,7 @@ function BlogFormModal({
     const start = el.selectionStart;
     const end = el.selectionEnd;
     const selected = body.slice(start, end) || 'text';
-    const next = body.slice(0, start) + before + selected + after + body.slice(end);
-    setBody(next);
+    setBody(body.slice(0, start) + before + selected + after + body.slice(end));
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(start + before.length, start + before.length + selected.length);
@@ -476,18 +396,10 @@ function BlogFormModal({
     setError('');
     setSaving(true);
     const payload: BlogPayload = {
-      blog_title: title,
-      blog_slug: slug,
-      blog_short_description: shortDesc,
-      blog_description: body,
-      blog_categories_ids: categoryId,
-      blog_banner_image: imageFile,
-      blog_banner_image_alt: imageAlt,
-      blog_meta_keywords: keywords,
-      blog_status: status,
-      blog_index: indexFlag,
-      blog_front: frontFlag,
-      blog_featured: featuredFlag,
+      blog_title: title, blog_slug: slug, blog_short_description: shortDesc, blog_description: body,
+      blog_categories_ids: categoryId, blog_banner_image: imageFile, blog_banner_image_alt: imageAlt,
+      blog_meta_keywords: keywords, blog_status: status, blog_index: indexFlag,
+      blog_front: frontFlag, blog_featured: featuredFlag,
     };
     try {
       if (isEdit) await updateBlog(blogId, payload);
@@ -501,38 +413,35 @@ function BlogFormModal({
     }
   };
 
-  return (
-    <Modal
-      title={isEdit ? 'Edit blog article' : 'New blog article'}
-      eyebrow="Content"
-      size="lg"
-      onClose={() => { if (!saving) onClose(); }}
-    >
-      {loading ? (
-        <div className={styles.modalBody}><LoadingState variant="form" label="Loading article…" /></div>
-      ) : (
-        <form className={styles.catalogForm} onSubmit={handleSubmit} noValidate>
-          <div className={styles.modalBody}>
-            {error && <div className={styles.formError} role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
+  const toolbarBtn = 'grid h-7 min-w-[28px] place-items-center rounded-md border border-crm-line-strong bg-crm-surface px-1.5 text-[11.5px] font-bold text-crm-ink-soft hover:bg-crm-bg hover:text-crm-forest-deep';
 
-            <div className={styles.settingsTabs} role="tablist" aria-label="Blog form sections">
-              <button type="button" role="tab" aria-selected={tab === 'general'} className={clsx(styles.settingsTab, tab === 'general' && styles.settingsTabActive)} onClick={() => setTab('general')}>
+  return (
+    <Modal title={isEdit ? 'Edit blog article' : 'New blog article'} eyebrow="Content" size="lg" onClose={() => { if (!saving) onClose(); }}>
+      {loading ? (
+        <div className={tw.modalBody}><LoadingState variant="form" label="Loading article…" /></div>
+      ) : (
+        <form className={tw.catalogForm} onSubmit={handleSubmit} noValidate>
+          <div className={tw.modalBody}>
+            {error && <div className={tw.formError} role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
+
+            <div className={tw.underlineTabs} role="tablist" aria-label="Blog form sections">
+              <button type="button" role="tab" aria-selected={tab === 'general'} className={clsx(tw.underlineTab, tab === 'general' ? tw.underlineTabActive : tw.underlineTabInactive)} onClick={() => setTab('general')}>
                 <FileText size={14} aria-hidden="true" /> 1. General &amp; content
               </button>
-              <button type="button" role="tab" aria-selected={tab === 'media'} className={clsx(styles.settingsTab, tab === 'media' && styles.settingsTabActive)} onClick={() => setTab('media')}>
+              <button type="button" role="tab" aria-selected={tab === 'media'} className={clsx(tw.underlineTab, tab === 'media' ? tw.underlineTabActive : tw.underlineTabInactive)} onClick={() => setTab('media')}>
                 <ImageIcon size={14} aria-hidden="true" /> 2. Banner image
               </button>
-              <button type="button" role="tab" aria-selected={tab === 'seo'} className={clsx(styles.settingsTab, tab === 'seo' && styles.settingsTabActive)} onClick={() => setTab('seo')}>
+              <button type="button" role="tab" aria-selected={tab === 'seo'} className={clsx(tw.underlineTab, tab === 'seo' ? tw.underlineTabActive : tw.underlineTabInactive)} onClick={() => setTab('seo')}>
                 <Globe size={14} aria-hidden="true" /> 3. SEO &amp; publishing
               </button>
             </div>
 
             {tab === 'general' && (
-              <div className={styles.formGridTwo}>
-                <label className={clsx(styles.field, styles.fieldFull)}>
-                  <span className={styles.fieldLabel}>Article title <em>*</em></span>
+              <div className={tw.formGridTwo}>
+                <label className={clsx(tw.field, tw.fieldFull)}>
+                  <span className={tw.fieldLabel}>Article title <em className="not-italic text-crm-terracotta">*</em></span>
                   <input
-                    className={styles.input}
+                    className={tw.input}
                     value={title}
                     onChange={e => {
                       setTitle(e.target.value);
@@ -542,135 +451,128 @@ function BlogFormModal({
                   />
                 </label>
 
-                <label className={styles.field}>
-                  <span className={styles.fieldLabelRow}>
-                    <span className={styles.fieldLabel}>URL slug <em>*</em></span>
-                    <button type="button" className={styles.forgotLink} onClick={() => { setSlug(slugify(title)); setManualSlug(true); }}>
+                <label className={tw.field}>
+                  <span className={tw.fieldLabelRow}>
+                    <span className={tw.fieldLabel}>URL slug <em className="not-italic text-crm-terracotta">*</em></span>
+                    <button type="button" className="inline-flex items-center gap-1 text-[11.5px] font-bold text-crm-gold-ink hover:underline" onClick={() => { setSlug(slugify(title)); setManualSlug(true); }}>
                       <Sparkles size={11} aria-hidden="true" /> Auto slug
                     </button>
                   </span>
-                  <input className={styles.input} value={slug} onChange={e => { setManualSlug(true); setSlug(e.target.value); }} placeholder="bali-inspired-wedding" />
+                  <input className={tw.input} value={slug} onChange={e => { setManualSlug(true); setSlug(e.target.value); }} placeholder="bali-inspired-wedding" />
                 </label>
 
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Category</span>
-                  <select className={styles.select} value={categoryId} onChange={e => setCategoryId(e.target.value)}>
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Category</span>
+                  <select className={tw.select} value={categoryId} onChange={e => setCategoryId(e.target.value)}>
                     <option value="">Select category…</option>
                     {categories.map(cat => <option key={cat.id} value={String(cat.id)}>{cat.name}</option>)}
                   </select>
                 </label>
 
-                <div className={clsx(styles.field, styles.fieldFull)}>
-                  <span className={styles.fieldLabel}>Quick add category <small>Optional</small></span>
-                  <div className={styles.inlineAddRow}>
-                    <input className={styles.input} value={newCategoryName} onChange={e => setNewCategoryName(e.target.value)} placeholder="New category name" />
-                    <button type="button" className={styles.btnSoft} onClick={() => void handleQuickAddCategory()} disabled={addingCat || !newCategoryName.trim()}>
+                <div className={clsx(tw.field, tw.fieldFull)}>
+                  <span className={tw.fieldLabel}>Quick add category <small className="font-medium text-crm-soft">Optional</small></span>
+                  <div className="flex gap-2">
+                    <input className={tw.input} value={newCategoryName} onChange={e => setNewCategoryName(e.target.value)} placeholder="New category name" />
+                    <button type="button" className={tw.btnSoft} onClick={() => void handleQuickAddCategory()} disabled={addingCat || !newCategoryName.trim()}>
                       {addingCat ? <Spinner size={14} /> : <Plus size={14} aria-hidden="true" />} Add
                     </button>
                   </div>
                 </div>
 
-                <label className={clsx(styles.field, styles.fieldFull)}>
-                  <span className={styles.fieldLabel}>Short summary / excerpt</span>
-                  <textarea className={styles.textarea} rows={2} value={shortDesc} onChange={e => setShortDesc(e.target.value)} placeholder="Displayed on blog cards and meta description" />
+                <label className={clsx(tw.field, tw.fieldFull)}>
+                  <span className={tw.fieldLabel}>Short summary / excerpt</span>
+                  <textarea className={tw.textarea} rows={2} value={shortDesc} onChange={e => setShortDesc(e.target.value)} placeholder="Displayed on blog cards and meta description" />
                 </label>
 
-                <div className={clsx(styles.field, styles.fieldFull)}>
-                  <div className={styles.fieldLabelRow}>
-                    <span className={styles.fieldLabel}>Full article body (HTML) <em>*</em></span>
-                    <div className={styles.editorToolbar}>
-                      <button type="button" onClick={() => wrapSelection('<h2>', '</h2>')} title="Heading"><Heading2 size={14} /></button>
-                      <button type="button" onClick={() => wrapSelection('<strong>', '</strong>')} title="Bold"><Bold size={14} /></button>
-                      <button type="button" onClick={() => wrapSelection('<em>', '</em>')} title="Italic"><Italic size={14} /></button>
-                      <button type="button" onClick={() => wrapSelection('<ul>\n  <li>', '</li>\n</ul>')} title="Bullet list"><List size={14} /></button>
-                      <button type="button" onClick={() => wrapSelection('<p>', '</p>')} title="Paragraph">P</button>
+                <div className={clsx(tw.field, tw.fieldFull)}>
+                  <div className={tw.fieldLabelRow}>
+                    <span className={tw.fieldLabel}>Full article body (HTML) <em className="not-italic text-crm-terracotta">*</em></span>
+                    <div className="inline-flex gap-1">
+                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<h2>', '</h2>')} title="Heading"><Heading2 size={14} /></button>
+                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<strong>', '</strong>')} title="Bold"><Bold size={14} /></button>
+                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<em>', '</em>')} title="Italic"><Italic size={14} /></button>
+                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<ul>\n  <li>', '</li>\n</ul>')} title="Bullet list"><List size={14} /></button>
+                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<p>', '</p>')} title="Paragraph" aria-label="Paragraph"><Pilcrow size={14} aria-hidden="true" /></button>
                     </div>
                   </div>
-                  <textarea
-                    ref={editorRef}
-                    className={clsx(styles.textarea, styles.editorTextarea)}
-                    rows={8}
-                    value={body}
-                    onChange={e => setBody(e.target.value)}
-                    placeholder="<p>Write your article content here…</p>"
-                  />
+                  <textarea ref={editorRef} className={clsx(tw.textarea, 'font-mono text-[12.5px] leading-[1.55]')} rows={8} value={body} onChange={e => setBody(e.target.value)} placeholder="<p>Write your article content here…</p>" />
                 </div>
               </div>
             )}
 
             {tab === 'media' && (
-              <div className={styles.formSection}>
-                <label className={styles.bannerUploadDrop}>
-                  <input className={styles.srOnly} type="file" accept="image/*" onChange={handleFile} />
+              <div className={tw.formSection}>
+                <label className="flex cursor-pointer flex-col items-center gap-3 rounded-xl border-[1.5px] border-dashed border-crm-line-strong bg-crm-tint p-4.5">
+                  <input className="sr-only" type="file" accept="image/*" onChange={handleFile} />
                   {imagePreview ? (
-                    <img src={imagePreview} alt="Banner preview" className={styles.cmsPreviewBanner} />
+                    <img src={imagePreview} alt="Banner preview" className="max-h-60 w-full rounded-[10px] border border-crm-line object-cover" />
                   ) : (
-                    <div className={styles.galleryEmpty}>
+                    <div className="flex flex-col items-center gap-2 py-6 text-center text-crm-muted">
                       <Upload size={24} aria-hidden="true" />
-                      <p>Upload article banner (recommended 1200 × 630 px)</p>
+                      <p className="m-0 text-[12.5px]">Upload article banner (recommended 1200 × 630 px)</p>
                     </div>
                   )}
-                  <span className={styles.btnSoftSm}>
+                  <span className={tw.btnSoftSm}>
                     <Upload size={14} aria-hidden="true" /> {imagePreview ? 'Replace banner' : 'Choose banner image'}
                   </span>
                 </label>
 
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Banner image alt text</span>
-                  <input className={styles.input} value={imageAlt} onChange={e => setImageAlt(e.target.value)} placeholder="Describe the banner image for SEO and accessibility" />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Banner image alt text</span>
+                  <input className={tw.input} value={imageAlt} onChange={e => setImageAlt(e.target.value)} placeholder="Describe the banner image for SEO and accessibility" />
                 </label>
               </div>
             )}
 
             {tab === 'seo' && (
-              <div className={styles.formGridTwo}>
-                <label className={clsx(styles.field, styles.fieldFull)}>
-                  <span className={styles.fieldLabel}>Meta keywords (comma-separated)</span>
-                  <input className={styles.input} value={keywords} onChange={e => setKeywords(e.target.value)} placeholder="wedding hall, bengaluru, rooftop garden" />
+              <div className={tw.formGridTwo}>
+                <label className={clsx(tw.field, tw.fieldFull)}>
+                  <span className={tw.fieldLabel}>Meta keywords (comma-separated)</span>
+                  <input className={tw.input} value={keywords} onChange={e => setKeywords(e.target.value)} placeholder="wedding hall, bengaluru, rooftop garden" />
                 </label>
 
                 {isEdit && (
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Status</span>
-                    <select className={styles.select} value={status} onChange={e => setStatus(e.target.value)}>
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>Status</span>
+                    <select className={tw.select} value={status} onChange={e => setStatus(e.target.value)}>
                       <option value="Active">Active</option>
                       <option value="Inactive">Inactive</option>
                     </select>
                   </label>
                 )}
 
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Search engine indexing</span>
-                  <select className={styles.select} value={indexFlag} onChange={e => setIndexFlag(e.target.value === '0' ? '0' : '1')}>
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Search engine indexing</span>
+                  <select className={tw.select} value={indexFlag} onChange={e => setIndexFlag(e.target.value === '0' ? '0' : '1')}>
                     <option value="1">Index</option>
                     <option value="0">No-Index</option>
                   </select>
                 </label>
 
-                <label className={styles.toggleTile}>
-                  <input type="checkbox" checked={featuredFlag === '1'} onChange={e => setFeaturedFlag(e.target.checked ? '1' : '0')} />
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-[11px] border border-crm-line-strong bg-crm-tint px-3.5 py-3">
+                  <input type="checkbox" className="mt-1 accent-crm-forest" checked={featuredFlag === '1'} onChange={e => setFeaturedFlag(e.target.checked ? '1' : '0')} />
                   <span>
-                    <strong><Star size={13} aria-hidden="true" /> Featured article</strong>
-                    <small>Highlight in the featured carousel</small>
+                    <strong className="flex items-center gap-1.5 text-[13px] font-bold text-crm-forest-deep"><Star size={13} aria-hidden="true" /> Featured article</strong>
+                    <small className="block text-[11.5px] text-crm-muted">Highlight in the featured carousel</small>
                   </span>
                 </label>
 
-                <label className={styles.toggleTile}>
-                  <input type="checkbox" checked={frontFlag === '1'} onChange={e => setFrontFlag(e.target.checked ? '1' : '0')} />
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-[11px] border border-crm-line-strong bg-crm-tint px-3.5 py-3">
+                  <input type="checkbox" className="mt-1 accent-crm-forest" checked={frontFlag === '1'} onChange={e => setFrontFlag(e.target.checked ? '1' : '0')} />
                   <span>
-                    <strong><Home size={13} aria-hidden="true" /> Show on homepage</strong>
-                    <small>Include in the front-page blog rail</small>
+                    <strong className="flex items-center gap-1.5 text-[13px] font-bold text-crm-forest-deep"><Home size={13} aria-hidden="true" /> Show on homepage</strong>
+                    <small className="block text-[11.5px] text-crm-muted">Include in the front-page blog rail</small>
                   </span>
                 </label>
               </div>
             )}
           </div>
 
-          <div className={styles.modalFooter}>
-            <span className={styles.modalFootNote}>Published articles sync with the website blog.</span>
-            <div className={styles.modalFootActions}>
-              <button type="button" className={styles.btnGhost} onClick={onClose} disabled={saving}>Cancel</button>
-              <button type="submit" className={styles.btnPrimary} disabled={saving}>
+          <div className={tw.modalFooter}>
+            <span className={tw.modalFootNote}>Published articles sync with the website blog.</span>
+            <div className={tw.modalFootActions}>
+              <button type="button" className={tw.btnGhost} onClick={onClose} disabled={saving}>Cancel</button>
+              <button type="submit" className={tw.btnPrimary} disabled={saving}>
                 {saving && <Spinner size={15} />}
                 {saving ? 'Saving…' : isEdit ? 'Update article' : 'Publish article'}
               </button>

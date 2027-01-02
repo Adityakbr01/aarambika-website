@@ -6,10 +6,10 @@ import {
   CheckCircle2,
   Download,
   Filter,
+  IndianRupee,
   Info,
   RefreshCw,
   TrendingUp,
-  IndianRupee,
 } from 'lucide-react';
 import { ApiError, extractList } from '../../lib/api';
 import {
@@ -40,8 +40,7 @@ import {
   todayISO,
   type BookingStatusKey,
 } from './crmUtils';
-import { Badge, EmptyState, LoadingState, Spinner, useToast } from './crmUi';
-import styles from './Crm.module.css';
+import { Badge, EmptyState, LoadingState, Spinner, tw, useToast } from './crmUi';
 
 const STATUS_COLORS: Record<BookingStatusKey, string> = {
   Pending: '#d8a13f',
@@ -77,6 +76,7 @@ export default function CrmReports() {
   const [fallbackUsed, setFallbackUsed] = useState(false);
   const [functions, setFunctions] = useState<FunctionItem[]>([]);
   const [halls, setHalls] = useState<Hall[]>([]);
+  const [exportingEnquiries, setExportingEnquiries] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -85,9 +85,7 @@ export default function CrmReports() {
       if (fnRes.status === 'fulfilled') setFunctions(fnRes.value.items);
       if (hallRes.status === 'fulfilled') setHalls(hallRes.value.items);
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
   const load = useCallback(async (params: BookingReportParams) => {
@@ -97,21 +95,17 @@ export default function CrmReports() {
     try {
       const response = await getBookingReport(params);
       const raw = extractList<unknown>(response, ['bookings', 'booking', 'report', 'reports']);
-      const nextRows = raw
-        .map(normalizeBooking)
-        .filter((item): item is Booking => item !== null);
-      setRows(nextRows);
+      setRows(raw.map(normalizeBooking).filter((item): item is Booking => item !== null));
       setApplied(params);
     } catch (err) {
       if (err instanceof ApiError && [404, 405, 501].includes(err.status || 0)) {
         try {
           const all = await getAllBookings(true);
-          const nextRows = all.filter(booking => {
+          setRows(all.filter(booking => {
             if (params.booking_status && canonicalBookingStatus(booking.booking_status) !== params.booking_status) return false;
             const date = booking.booking_from_date || booking.created_at.slice(0, 10);
             return date >= params.from_date && date <= params.to_date;
-          });
-          setRows(nextRows);
+          }));
           setApplied(params);
           setFallbackUsed(true);
         } catch (fallbackError) {
@@ -130,22 +124,10 @@ export default function CrmReports() {
     void load({ from_date: initialRange.from, to_date: initialRange.to, booking_status: '' });
   }, [load, initialRange]);
 
-  const functionMap = useMemo(
-    () => new Map(functions.map(item => [String(item.id), item.functions])),
-    [functions],
-  );
-  const hallMap = useMemo(
-    () => new Map(halls.map(item => [String(item.id), item.hall])),
-    [halls],
-  );
-  const functionName = useCallback(
-    (id: string) => functionMap.get(String(id)) || (id ? 'Function #' + id : 'Function not set'),
-    [functionMap],
-  );
-  const hallNames = useCallback(
-    (ids: string[]) => ids.map(id => hallMap.get(String(id)) || 'Hall #' + id),
-    [hallMap],
-  );
+  const functionMap = useMemo(() => new Map(functions.map(item => [String(item.id), item.functions])), [functions]);
+  const hallMap = useMemo(() => new Map(halls.map(item => [String(item.id), item.hall])), [halls]);
+  const functionName = useCallback((id: string) => functionMap.get(String(id)) || (id ? 'Function #' + id : 'Function not set'), [functionMap]);
+  const hallNames = useCallback((ids: string[]) => ids.map(id => hallMap.get(String(id)) || 'Hall #' + id), [hallMap]);
 
   const summary = useMemo(() => {
     const counts: Record<BookingStatusKey, number> = { Pending: 0, Confirmed: 0, Cancel: 0, Finish: 0 };
@@ -222,22 +204,36 @@ export default function CrmReports() {
       'From Date', 'To Date', 'Time Slots', 'Amount', 'Status', 'Created At',
     ];
     const body = rows.map(booking => [
-      booking.id,
-      booking.booking_full_name,
-      booking.booking_mobile_no,
-      booking.booking_email_id,
-      booking.booking_address,
-      functionName(booking.booking_function_id),
+      booking.id, booking.booking_full_name, booking.booking_mobile_no, booking.booking_email_id,
+      booking.booking_address, functionName(booking.booking_function_id),
       booking.booking_hall_ids.map(id => hallMap.get(String(id)) || 'Hall #' + id).join('; '),
-      booking.booking_from_date,
-      booking.booking_to_date,
+      booking.booking_from_date, booking.booking_to_date,
       booking.times.map(time => time.booking_from_time + ' - ' + time.booking_to_time).join('; '),
-      booking.booking_amount,
-      canonicalBookingStatus(booking.booking_status),
-      booking.created_at,
+      booking.booking_amount, canonicalBookingStatus(booking.booking_status), booking.created_at,
     ]);
     downloadCsv('aarambika-bookings_' + applied.from_date + '_to_' + applied.to_date + '.csv', [header, ...body]);
     notify('Report exported as a CSV file.', 'success');
+  };
+
+  const exportEnquiriesCsv = async () => {
+    setExportingEnquiries(true);
+    try {
+      const response = await getEnquiryReport({ start_date: fromDate, end_date: toDate });
+      const raw = extractList<unknown>(response, ['enquiries', 'enquiry', 'report', 'reports']);
+      const list = raw.map(normalizeEnquiry).filter((item): item is NonNullable<typeof item> => item !== null);
+      if (!list.length) {
+        notify('No enquiries found for the selected date range.', 'info');
+        return;
+      }
+      const header = ['ID', 'Name', 'Mobile', 'Email', 'Service', 'Message', 'Status', 'Source', 'Created At'];
+      const body = list.map(e => [e.id, e.name, e.mobile, e.email, e.service, e.message, e.status, e.from, e.created_at]);
+      downloadCsv(`aarambika-enquiries_${fromDate}_to_${toDate}.csv`, [header, ...body]);
+      notify('Enquiry report exported as CSV.', 'success');
+    } catch (err) {
+      notify(errorMessage(err, 'Could not fetch enquiry report right now.'), 'error');
+    } finally {
+      setExportingEnquiries(false);
+    }
   };
 
   const statCards = [
@@ -256,109 +252,65 @@ export default function CrmReports() {
     return prev.toISOString().slice(0, 8) + String(last).padStart(2, '0');
   }, []);
 
-  const [exportingEnquiries, setExportingEnquiries] = useState(false);
-
-  const exportEnquiriesCsv = async () => {
-    setExportingEnquiries(true);
-    try {
-      const response = await getEnquiryReport({
-        start_date: fromDate,
-        end_date: toDate,
-      });
-      const raw = extractList<unknown>(response, ['enquiries', 'enquiry', 'report', 'reports']);
-      const list = raw.map(normalizeEnquiry).filter((item): item is NonNullable<typeof item> => item !== null);
-      if (!list.length) {
-        notify('No enquiries found for the selected date range.', 'info');
-        return;
-      }
-      const header = ['ID', 'Name', 'Mobile', 'Email', 'Service', 'Message', 'Status', 'Source', 'Created At'];
-      const body = list.map(e => [e.id, e.name, e.mobile, e.email, e.service, e.message, e.status, e.from, e.created_at]);
-      downloadCsv(`aarambika-enquiries_${fromDate}_to_${toDate}.csv`, [header, ...body]);
-      notify('Enquiry report exported as CSV.', 'success');
-    } catch (err) {
-      notify(errorMessage(err, 'Could not fetch enquiry report right now.'), 'error');
-    } finally {
-      setExportingEnquiries(false);
-    }
-  };
-
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeaderRow}>
+    <div className={tw.page}>
+      <header className={tw.pageHeaderRow}>
         <div>
-          <h1 className={styles.pageHeading}>Booking reports</h1>
-          <p className={styles.pageSubheading}>Filter bookings by date and status, then export CSV reports.</p>
+          <h1 className={tw.pageHeading}>Booking reports</h1>
+          <p className={tw.pageSubheading}>Filter bookings by date and status, then export CSV reports.</p>
         </div>
-        <div className={styles.pageHeaderControls}>
-          <button
-            type="button"
-            className={styles.btnSoftSm}
-            onClick={() => void exportEnquiriesCsv()}
-            disabled={exportingEnquiries}
-          >
+        <div className={tw.pageHeaderControls}>
+          <button type="button" className={tw.btnSoftSm} onClick={() => void exportEnquiriesCsv()} disabled={exportingEnquiries}>
             {exportingEnquiries ? <Spinner size={14} /> : <Download size={14} aria-hidden="true" />}
             Enquiry CSV
           </button>
-          <button type="button" className={styles.btnPrimary} onClick={exportCsv} disabled={rows.length === 0 || loading}>
+          <button type="button" className={tw.btnPrimary} onClick={exportCsv} disabled={rows.length === 0 || loading}>
             <Download size={15} aria-hidden="true" /> Export Bookings CSV
           </button>
         </div>
       </header>
 
-      <section className={clsx(styles.card, styles.reportFilterCard)}>
-        <form className={styles.reportForm} onSubmit={handleSubmit} noValidate>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>From date</span>
-            <input
-              className={styles.input}
-              type="date"
-              value={fromDate}
-              max={toDate || undefined}
-              onChange={event => setFromDate(event.target.value)}
-              disabled={loading}
-            />
+      <section className={clsx(tw.card, 'flex flex-col gap-3.5')}>
+        <form className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]" onSubmit={handleSubmit} noValidate>
+          <label className={tw.field}>
+            <span className={tw.fieldLabel}>From date</span>
+            <input className={tw.input} type="date" value={fromDate} max={toDate || undefined} onChange={event => setFromDate(event.target.value)} disabled={loading} />
           </label>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>To date</span>
-            <input
-              className={styles.input}
-              type="date"
-              value={toDate}
-              min={fromDate || undefined}
-              onChange={event => setToDate(event.target.value)}
-              disabled={loading}
-            />
+          <label className={tw.field}>
+            <span className={tw.fieldLabel}>To date</span>
+            <input className={tw.input} type="date" value={toDate} min={fromDate || undefined} onChange={event => setToDate(event.target.value)} disabled={loading} />
           </label>
-          <label className={styles.field}>
-            <span className={styles.fieldLabel}>Booking status</span>
-            <select
-              className={styles.select}
-              value={status}
-              onChange={event => setStatus(event.target.value)}
-              disabled={loading}
-            >
+          <label className={tw.field}>
+            <span className={tw.fieldLabel}>Booking status</span>
+            <select className={tw.select} value={status} onChange={event => setStatus(event.target.value)} disabled={loading}>
               <option value="">All statuses</option>
               {BOOKING_STATUSES.map(option => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
-          <button type="submit" className={styles.btnPrimary} disabled={loading}>
+          <button type="submit" className={tw.btnPrimary} disabled={loading}>
             {loading ? <Spinner size={16} /> : <Filter size={16} aria-hidden="true" />}
             {loading ? 'Generating…' : 'Generate report'}
           </button>
         </form>
-        <div className={styles.reportPresets}>
-          <span>Quick ranges</span>
-          <button type="button" onClick={() => applyPreset(presetRange.from, presetRange.to)} disabled={loading}>
-            This month
-          </button>
-          <button type="button" onClick={() => applyPreset(lastMonthFrom, lastMonthTo)} disabled={loading}>
-            Last month
-          </button>
-          <button type="button" onClick={() => applyPreset(lastMonthFrom, todayISO())} disabled={loading}>
-            Last 2 months
-          </button>
+        <div className="flex flex-wrap items-center gap-2 border-t border-crm-line pt-3 text-xs text-crm-muted">
+          <span className="font-semibold">Quick ranges</span>
+          {[
+            ['This month', presetRange.from, presetRange.to],
+            ['Last month', lastMonthFrom, lastMonthTo],
+            ['Last 2 months', lastMonthFrom, todayISO()],
+          ].map(([label, from, to]) => (
+            <button
+              key={label}
+              type="button"
+              className="rounded-full border border-crm-line-strong bg-crm-bg px-3 py-1 font-semibold text-crm-forest-deep hover:bg-[#eee4cf] disabled:opacity-45"
+              onClick={() => applyPreset(from, to)}
+              disabled={loading}
+            >
+              {label}
+            </button>
+          ))}
           {applied && (
-            <p className={styles.reportApplied}>
+            <p className="m-0 sm:ml-auto">
               Showing <strong>{applied.booking_status || 'all statuses'}</strong> from <strong>{formatDate(applied.from_date)}</strong> to <strong>{formatDate(applied.to_date)}</strong>
             </p>
           )}
@@ -366,18 +318,18 @@ export default function CrmReports() {
       </section>
 
       {fallbackUsed && (
-        <div className={styles.noticeInfo} role="status">
+        <div className={tw.noticeInfo} role="status">
           <Info size={17} aria-hidden="true" />
           <span>The report endpoint is not available right now, so this summary is built from the live bookings list using your selected dates and status.</span>
         </div>
       )}
 
       {error && (
-        <div className={styles.noticeWarning} role="alert">
+        <div className={tw.noticeWarning} role="alert">
           <AlertTriangle size={17} aria-hidden="true" />
           <span>{error}</span>
           {hasLoaded && rows.length > 0 && applied && (
-            <button type="button" className={styles.noticeAction} onClick={() => runWithValidation(applied)} disabled={loading}>
+            <button type="button" className="ml-auto rounded-full border border-current px-2.5 py-0.5 text-[11.5px] font-bold" onClick={() => runWithValidation(applied)} disabled={loading}>
               Retry
             </button>
           )}
@@ -385,117 +337,104 @@ export default function CrmReports() {
       )}
 
       {!hasLoaded ? (
-        <section className={clsx(styles.card, styles.reportLoadingCard)}>
+        <section className={clsx(tw.card, 'overflow-hidden p-0')}>
           <LoadingState variant="report" label="Generating report…" />
         </section>
       ) : error && rows.length === 0 ? (
-        <section className={clsx(styles.card, styles.reportLoadingCard)}>
+        <section className={clsx(tw.card, 'overflow-hidden p-0')}>
           <EmptyState
             icon={<AlertTriangle size={24} />}
             title="Could not generate report"
             message={error}
             action={
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                onClick={() => runWithValidation({ from_date: fromDate, to_date: toDate, booking_status: status })}
-              >
+              <button type="button" className={tw.btnPrimary} onClick={() => runWithValidation({ from_date: fromDate, to_date: toDate, booking_status: status })}>
                 <RefreshCw size={16} aria-hidden="true" /> Try again
               </button>
             }
           />
         </section>
       ) : (
-        <div className={clsx(styles.reportResults, loading && styles.isBusy)} aria-busy={loading}>
-          <section className={styles.miniStatGrid} aria-label="Report summary">
+        <div className={clsx('flex flex-col gap-4', loading && 'pointer-events-none opacity-55')} aria-busy={loading}>
+          <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4" aria-label="Report summary">
             {statCards.map(({ label, value, icon: Icon, title }) => (
-              <article key={label} className={styles.miniStat}>
-                <span className={styles.miniStatIcon}><Icon size={18} aria-hidden="true" /></span>
-                <span>
-                  <small>{label}</small>
-                  <strong title={title}>{value}</strong>
+              <article key={label} className={clsx(tw.card, 'flex items-center gap-3 p-4')}>
+                <span className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-crm-tint text-crm-gold-ink">
+                  <Icon size={18} aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <small className="block text-[11.5px] font-semibold text-crm-muted">{label}</small>
+                  <strong className="block text-xl font-extrabold text-crm-forest-deep tabular-nums" title={title}>{value}</strong>
                 </span>
               </article>
             ))}
           </section>
 
-          <section className={styles.dashRowWide}>
-            <article className={clsx(styles.card, styles.chartCard)}>
-              <header className={styles.cardHead}>
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
+            <article className={tw.card}>
+              <header className={tw.cardHead}>
                 <div>
-                  <p className={styles.cardEyebrow}>Bookings by month</p>
-                  <h2 className={styles.cardTitle}>{monthsTruncated ? 'Latest 8 months in range' : 'Monthly breakdown'}</h2>
+                  <p className="mb-0.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-crm-gold-ink">Bookings by month</p>
+                  <h2 className={tw.cardHeading}>{monthsTruncated ? 'Latest 8 months in range' : 'Monthly breakdown'}</h2>
                 </div>
-                <span className={styles.cardPill}>{rows.length} {rows.length === 1 ? 'booking' : 'bookings'}</span>
+                <span className={tw.softPill}>{rows.length} {rows.length === 1 ? 'booking' : 'bookings'}</span>
               </header>
 
               {monthly.length === 0 ? (
-                <div className={styles.chartEmpty}>
-                  <p>No bookings fall within this date range and status. Try widening the range or choosing all statuses.</p>
-                </div>
+                <p className="px-4 py-10 text-center text-[13px] text-crm-muted">No bookings fall within this date range and status. Try widening the range or choosing all statuses.</p>
               ) : (
                 <>
-                  <div
-                    className={styles.barChart}
-                    role="img"
-                    aria-label={'Bookings per month: ' + monthly.map(month => month.label + ' ' + month.count).join(', ')}
-                  >
+                  <div className="flex h-[196px] items-end gap-3 px-1 pt-3" role="img" aria-label={'Bookings per month: ' + monthly.map(month => month.label + ' ' + month.count).join(', ')}>
                     {monthly.map(month => {
                       const height = Math.max(10, Math.round((month.count / maxMonthCount) * 100));
                       return (
-                        <div key={month.key} className={styles.barCol}>
-                          <div className={styles.barTrack}>
-                            <span className={clsx(styles.barValue, month.current && styles.barValueActive)}>{month.count}</span>
+                        <div key={month.key} className="flex h-full flex-1 flex-col items-center gap-1.5">
+                          <div className="flex w-full flex-1 flex-col items-center justify-end gap-1">
+                            <span className={clsx('text-[11px] font-bold tabular-nums', month.current ? 'text-crm-forest-deep' : 'text-crm-muted')}>{month.count}</span>
                             <div
-                              className={clsx(styles.bar, month.current && styles.barActive)}
+                              className={clsx('min-h-1 w-full max-w-[40px] origin-bottom animate-crm-bar rounded-t-lg rounded-b-[3px]', month.current ? 'bg-crm-forest' : 'bg-[#d4dfd6]')}
                               style={{ height: height + '%' }}
                               title={month.label + ': ' + month.count + ' bookings · ' + formatMoney(month.value)}
                             />
                           </div>
-                          <span className={clsx(styles.barLabel, month.current && styles.barLabelActive)}>{month.label}</span>
+                          <span className={clsx('text-[11px]', month.current ? 'font-bold text-crm-forest-deep' : 'font-semibold text-crm-muted')}>{month.label}</span>
                         </div>
                       );
                     })}
                   </div>
-                  <footer className={styles.chartFoot}>
-                    <span><i className={clsx(styles.legendDot, styles.legendDotCurrent)} aria-hidden="true" /> Bookings by event month</span>
+                  <footer className="mt-3 flex items-center justify-between border-t border-crm-line pt-2.5 text-xs text-crm-muted">
+                    <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-crm-forest" aria-hidden="true" /> Bookings by event month</span>
                     <span><strong>{formatMoney(summary.value)}</strong> total value</span>
                   </footer>
                 </>
               )}
             </article>
 
-            <article className={clsx(styles.card, styles.donutCard)}>
-              <header className={styles.cardHead}>
+            <article className={tw.card}>
+              <header className={tw.cardHead}>
                 <div>
-                  <p className={styles.cardEyebrow}>Status mix</p>
-                  <h2 className={styles.cardTitle}>Bookings by status</h2>
+                  <p className="mb-0.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-crm-gold-ink">Status mix</p>
+                  <h2 className={tw.cardHeading}>Bookings by status</h2>
                 </div>
               </header>
 
-              <div className={styles.donutLayout}>
-                <div
-                  className={styles.donut}
-                  style={{ background: donutBackground }}
-                  role="img"
-                  aria-label={'Booking statuses: ' + BOOKING_STATUSES.map(key => key + ' ' + summary.counts[key]).join(', ')}
-                >
-                  <div className={styles.donutHole}>
-                    <strong>{statusTotal}</strong>
-                    <span>{statusTotal === 1 ? 'booking' : 'bookings'}</span>
+              <div className="flex flex-wrap items-center gap-5">
+                <div className="relative grid h-[150px] w-[150px] flex-none place-items-center rounded-full" style={{ background: donutBackground }} role="img" aria-label={'Booking statuses: ' + BOOKING_STATUSES.map(key => key + ' ' + summary.counts[key]).join(', ')}>
+                  <div className="flex h-[94px] w-[94px] flex-col items-center justify-center rounded-full bg-crm-surface">
+                    <strong className="text-[1.6rem] leading-none text-crm-forest-deep">{statusTotal}</strong>
+                    <span className="text-[11px] text-crm-muted">{statusTotal === 1 ? 'booking' : 'bookings'}</span>
                   </div>
                 </div>
-                <ul className={styles.donutLegend}>
+                <ul className="m-0 grid flex-1 list-none gap-2 p-0">
                   {BOOKING_STATUSES.map(key => {
                     const count = summary.counts[key];
                     const share = statusTotal ? Math.round((count / statusTotal) * 100) : 0;
                     return (
-                      <li key={key}>
-                        <span className={styles.donutLegendLabel}>
-                          <i style={{ background: STATUS_COLORS[key] }} aria-hidden="true" />
+                      <li key={key} className="flex items-center justify-between text-[12.5px]">
+                        <span className="inline-flex items-center gap-2 font-semibold">
+                          <i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: STATUS_COLORS[key] }} aria-hidden="true" />
                           {key}
                         </span>
-                        <span className={styles.donutLegendValue}>{count}<small>{share}%</small></span>
+                        <span className="font-bold text-crm-forest-deep tabular-nums">{count}<small className="ml-1 font-medium text-crm-muted">{share}%</small></span>
                       </li>
                     );
                   })}
@@ -504,12 +443,10 @@ export default function CrmReports() {
             </article>
           </section>
 
-          <section className={clsx(styles.card, styles.tableCard)}>
-            <header className={styles.cardHead}>
-              <div>
-                <p className={styles.cardEyebrow}>Detailed list</p>
-                <h2 className={styles.cardTitle}>Bookings in this report</h2>
-              </div>
+          <section className={tw.tableCard}>
+            <header className="border-b border-crm-line px-5 pt-4 pb-3">
+              <p className="mb-0.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-crm-gold-ink">Detailed list</p>
+              <h2 className={tw.cardHeading}>Bookings in this report</h2>
             </header>
 
             {rows.length === 0 ? (
@@ -519,52 +456,52 @@ export default function CrmReports() {
                 message="There are no bookings for the selected dates and status. Adjust the filters above and generate the report again."
               />
             ) : (
-              <div className={styles.tableScroll}>
-                <table className={clsx(styles.table, styles.bookingTable)}>
+              <div className={tw.tableWrap}>
+                <table className={clsx(tw.table, 'crm-stack-table')}>
                   <thead>
                     <tr>
-                      <th>Guest</th>
-                      <th>Function</th>
-                      <th>Event dates</th>
-                      <th>Halls</th>
-                      <th>Amount</th>
-                      <th>Status</th>
+                      <th className={tw.th}>Guest</th>
+                      <th className={tw.th}>Function</th>
+                      <th className={tw.th}>Event dates</th>
+                      <th className={tw.th}>Halls</th>
+                      <th className={clsx(tw.th, tw.thRight)}>Amount</th>
+                      <th className={tw.th}>Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map(booking => {
                       const names = hallNames(booking.booking_hall_ids);
                       return (
-                        <tr key={booking.id}>
-                          <td data-label="Guest">
-                            <div className={styles.personCell}>
-                              <span className={styles.personAvatar} aria-hidden="true">{initials(booking.booking_full_name)}</span>
-                              <span>
-                                <strong>{booking.booking_full_name || 'Unnamed guest'}</strong>
-                                <small>{booking.booking_mobile_no || 'No mobile number'}</small>
+                        <tr key={booking.id} className="last:[&>td]:border-b-0">
+                          <td data-label="Guest" className={tw.td}>
+                            <div className="flex items-center gap-2.5">
+                              <span className={tw.avatarSm} aria-hidden="true">{initials(booking.booking_full_name)}</span>
+                              <span className="text-left">
+                                <strong className="block font-bold text-crm-forest-deep">{booking.booking_full_name || 'Unnamed guest'}</strong>
+                                <small className="block text-[11.5px] text-crm-muted">{booking.booking_mobile_no || 'No mobile number'}</small>
                               </span>
                             </div>
                           </td>
-                          <td data-label="Function">
-                            <span className={styles.cellStrong}>{functionName(booking.booking_function_id)}</span>
+                          <td data-label="Function" className={tw.td}>
+                            <span className="block font-bold text-crm-forest-deep">{functionName(booking.booking_function_id)}</span>
                             {booking.times.length > 0 && (
-                              <small className={styles.cellSub}>
+                              <small className="block text-[11.5px] text-crm-muted">
                                 {booking.times.map(time => time.booking_from_time + '–' + time.booking_to_time).join(', ')}
                               </small>
                             )}
                           </td>
-                          <td data-label="Event dates">{formatDateRange(booking.booking_from_date, booking.booking_to_date)}</td>
-                          <td data-label="Halls">
+                          <td data-label="Event dates" className={tw.td}>{formatDateRange(booking.booking_from_date, booking.booking_to_date)}</td>
+                          <td data-label="Halls" className={tw.td}>
                             {names.length ? (
-                              <div className={styles.hallChips}>
-                                {names.map(name => <span key={name} className={styles.hallChip}>{name}</span>)}
+                              <div className={tw.hallChips}>
+                                {names.map(name => <span key={name} className={tw.hallChip}>{name}</span>)}
                               </div>
                             ) : (
-                              <span className={styles.mutedText}>Not assigned</span>
+                              <span className={tw.mutedText}>Not assigned</span>
                             )}
                           </td>
-                          <td data-label="Amount" className={styles.cellAmount}>{formatMoney(booking.booking_amount)}</td>
-                          <td data-label="Status"><Badge tone={bookingStatusTone(booking.booking_status)}>{canonicalBookingStatus(booking.booking_status)}</Badge></td>
+                          <td data-label="Amount" className={clsx(tw.td, tw.thRight, 'whitespace-nowrap font-bold text-crm-forest-deep tabular-nums')}>{formatMoney(booking.booking_amount)}</td>
+                          <td data-label="Status" className={tw.td}><Badge tone={bookingStatusTone(booking.booking_status)}>{canonicalBookingStatus(booking.booking_status)}</Badge></td>
                         </tr>
                       );
                     })}

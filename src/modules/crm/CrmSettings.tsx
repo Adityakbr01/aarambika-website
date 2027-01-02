@@ -13,15 +13,14 @@ import {
   changePassword,
   fetchProfile,
   getCompanySettings,
-  saveSession,
   getToken,
+  saveSession,
   updateCompanySettings,
   updateProfile,
   type CrmUser,
 } from './crmApi';
 import { errorMessage } from './crmUtils';
-import { LoadingState, Spinner, useToast } from './crmUi';
-import styles from './Crm.module.css';
+import { LoadingState, Spinner, tw, useToast } from './crmUi';
 
 type SettingsTab = 'venue' | 'profile' | 'security';
 
@@ -35,7 +34,6 @@ export default function CrmSettings({
   const { notify } = useToast();
   const [tab, setTab] = useState<SettingsTab>('venue');
 
-  /* Venue / Company state */
   const [companyLoading, setCompanyLoading] = useState(true);
   const [companySaving, setCompanySaving] = useState(false);
   const [companyError, setCompanyError] = useState('');
@@ -49,7 +47,6 @@ export default function CrmSettings({
   const [logoPreview, setLogoPreview] = useState('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
 
-  /* Profile state */
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState('');
@@ -57,7 +54,6 @@ export default function CrmSettings({
   const [profileEmail, setProfileEmail] = useState(user.email || '');
   const [profileMobile, setProfileMobile] = useState('');
 
-  /* Password state */
   const [pwUsername, setPwUsername] = useState(user.username || '');
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -178,102 +174,84 @@ export default function CrmSettings({
   };
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeaderRow}>
+    <div className={tw.page}>
+      <header className={tw.pageHeaderRow}>
         <div>
-          <h1 className={styles.pageHeading}>Settings</h1>
-          <p className={styles.pageSubheading}>Manage venue profile, account contact details and password.</p>
+          <h1 className={tw.pageHeading}>Settings</h1>
+          <p className={tw.pageSubheading}>Manage venue profile, account contact details and password.</p>
         </div>
       </header>
 
-      <div className={styles.settingsTabs} role="tablist" aria-label="Settings sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'venue'}
-          className={clsx(styles.settingsTab, tab === 'venue' && styles.settingsTabActive)}
-          onClick={() => setTab('venue')}
-        >
+      <div className={tw.underlineTabs} role="tablist" aria-label="Settings sections">
+        <button type="button" role="tab" aria-selected={tab === 'venue'} className={clsx(tw.underlineTab, tab === 'venue' ? tw.underlineTabActive : tw.underlineTabInactive)} onClick={() => setTab('venue')}>
           <Building2 size={15} aria-hidden="true" /> Venue details
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'profile'}
-          className={clsx(styles.settingsTab, tab === 'profile' && styles.settingsTabActive)}
-          onClick={() => setTab('profile')}
-        >
+        <button type="button" role="tab" aria-selected={tab === 'profile'} className={clsx(tw.underlineTab, tab === 'profile' ? tw.underlineTabActive : tw.underlineTabInactive)} onClick={() => setTab('profile')}>
           <UserRound size={15} aria-hidden="true" /> Profile
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'security'}
-          className={clsx(styles.settingsTab, tab === 'security' && styles.settingsTabActive)}
-          onClick={() => setTab('security')}
-        >
+        <button type="button" role="tab" aria-selected={tab === 'security'} className={clsx(tw.underlineTab, tab === 'security' ? tw.underlineTabActive : tw.underlineTabInactive)} onClick={() => setTab('security')}>
           <KeyRound size={15} aria-hidden="true" /> Password
         </button>
       </div>
 
       {tab === 'venue' && (
-        <section className={clsx(styles.card, styles.settingsCard)}>
+        <section className={clsx(tw.card, 'max-w-[760px]')}>
           {companyLoading ? <LoadingState variant="form" label="Loading venue details…" /> : (
-            <form onSubmit={saveCompany} className={styles.settingsForm}>
+            <form onSubmit={saveCompany} className="flex flex-col gap-4">
               {companyError && (
-                <div className={styles.formError} role="alert">
+                <div className={tw.formError} role="alert">
                   <AlertTriangle size={16} aria-hidden="true" />
                   <span>{companyError}</span>
                 </div>
               )}
 
-              <div className={styles.logoUploadRow}>
-                <div className={styles.logoPreviewBox}>
-                  {logoPreview ? <img src={logoPreview} alt="Venue logo" /> : <Building2 size={24} aria-hidden="true" />}
+              <div className="flex items-center gap-4 border-b border-crm-line pb-4">
+                <div className="grid h-[70px] w-[70px] flex-none place-items-center overflow-hidden rounded-xl border border-crm-line-strong bg-crm-bg text-crm-gold-ink">
+                  {logoPreview ? <img src={logoPreview} alt="Venue logo" className="h-full w-full object-contain" /> : <Building2 size={24} aria-hidden="true" />}
                 </div>
                 <div>
-                  <strong>Venue logo</strong>
-                  <p className={styles.fieldHint}>Used on public website headers and backend communications.</p>
-                  <label className={styles.btnSoftSm}>
+                  <strong className="text-sm font-bold text-crm-forest-deep">Venue logo</strong>
+                  <p className="mt-0.5 mb-2 text-[11.5px] text-crm-soft">Used on public website headers and backend communications.</p>
+                  <label className={clsx(tw.btnSoftSm, 'cursor-pointer')}>
                     <Upload size={14} aria-hidden="true" /> Upload logo
-                    <input className={styles.srOnly} type="file" accept="image/*" onChange={handleLogoChange} />
+                    <input className="sr-only" type="file" accept="image/*" onChange={handleLogoChange} />
                   </label>
                 </div>
               </div>
 
-              <div className={styles.formGridTwo}>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Venue / company name</span>
-                  <input className={styles.input} value={companyName} onChange={e => setCompanyName(e.target.value)} />
+              <div className={tw.formGridTwo}>
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Venue / company name</span>
+                  <input className={tw.input} value={companyName} onChange={e => setCompanyName(e.target.value)} />
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Short name</span>
-                  <input className={styles.input} value={companyShort} onChange={e => setCompanyShort(e.target.value)} />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Short name</span>
+                  <input className={tw.input} value={companyShort} onChange={e => setCompanyShort(e.target.value)} />
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Email</span>
-                  <input className={styles.input} type="email" value={companyEmail} onChange={e => setCompanyEmail(e.target.value)} />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Email</span>
+                  <input className={tw.input} type="email" value={companyEmail} onChange={e => setCompanyEmail(e.target.value)} />
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Mobile number</span>
-                  <input className={styles.input} value={companyMobile} onChange={e => setCompanyMobile(e.target.value)} />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Mobile number</span>
+                  <input className={tw.input} value={companyMobile} onChange={e => setCompanyMobile(e.target.value)} />
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Landline number</span>
-                  <input className={styles.input} value={companyLandline} onChange={e => setCompanyLandline(e.target.value)} />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Landline number</span>
+                  <input className={tw.input} value={companyLandline} onChange={e => setCompanyLandline(e.target.value)} />
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>City / place</span>
-                  <input className={styles.input} value={companyPlace} onChange={e => setCompanyPlace(e.target.value)} />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>City / place</span>
+                  <input className={tw.input} value={companyPlace} onChange={e => setCompanyPlace(e.target.value)} />
                 </label>
-                <label className={clsx(styles.field, styles.fieldFull)}>
-                  <span className={styles.fieldLabel}>Address</span>
-                  <textarea className={styles.textarea} rows={3} value={companyAddress} onChange={e => setCompanyAddress(e.target.value)} />
+                <label className={clsx(tw.field, tw.fieldFull)}>
+                  <span className={tw.fieldLabel}>Address</span>
+                  <textarea className={tw.textarea} rows={3} value={companyAddress} onChange={e => setCompanyAddress(e.target.value)} />
                 </label>
               </div>
 
-              <div className={styles.settingsActions}>
-                <button type="submit" className={styles.btnPrimary} disabled={companySaving}>
+              <div className="flex justify-end border-t border-crm-line pt-3">
+                <button type="submit" className={tw.btnPrimary} disabled={companySaving}>
                   {companySaving ? <Spinner size={15} /> : <Save size={15} aria-hidden="true" />}
                   {companySaving ? 'Saving…' : 'Save venue details'}
                 </button>
@@ -284,35 +262,35 @@ export default function CrmSettings({
       )}
 
       {tab === 'profile' && (
-        <section className={clsx(styles.card, styles.settingsCard)}>
+        <section className={clsx(tw.card, 'max-w-[760px]')}>
           {profileLoading ? <LoadingState variant="form" label="Loading profile…" /> : (
-            <form onSubmit={saveProfile} className={styles.settingsForm}>
+            <form onSubmit={saveProfile} className="flex flex-col gap-4">
               {profileError && (
-                <div className={styles.formError} role="alert">
+                <div className={tw.formError} role="alert">
                   <AlertTriangle size={16} aria-hidden="true" />
                   <span>{profileError}</span>
                 </div>
               )}
-              <div className={styles.formGridTwo}>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Username</span>
-                  <input className={styles.input} value={profileUsername} disabled />
+              <div className={tw.formGridTwo}>
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Username</span>
+                  <input className={tw.input} value={profileUsername} disabled />
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Role</span>
-                  <input className={styles.input} value={user.role || 'Administrator'} disabled />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Role</span>
+                  <input className={tw.input} value={user.role || 'Administrator'} disabled />
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Mobile number</span>
-                  <input className={styles.input} value={profileMobile} onChange={e => setProfileMobile(e.target.value)} />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Mobile number</span>
+                  <input className={tw.input} value={profileMobile} onChange={e => setProfileMobile(e.target.value)} />
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Email address</span>
-                  <input className={styles.input} type="email" value={profileEmail} onChange={e => setProfileEmail(e.target.value)} />
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Email address</span>
+                  <input className={tw.input} type="email" value={profileEmail} onChange={e => setProfileEmail(e.target.value)} />
                 </label>
               </div>
-              <div className={styles.settingsActions}>
-                <button type="submit" className={styles.btnPrimary} disabled={profileSaving}>
+              <div className="flex justify-end border-t border-crm-line pt-3">
+                <button type="submit" className={tw.btnPrimary} disabled={profileSaving}>
                   {profileSaving ? <Spinner size={15} /> : <Save size={15} aria-hidden="true" />}
                   {profileSaving ? 'Saving…' : 'Update profile'}
                 </button>
@@ -323,34 +301,34 @@ export default function CrmSettings({
       )}
 
       {tab === 'security' && (
-        <section className={clsx(styles.card, styles.settingsCard)}>
-          <form onSubmit={savePassword} className={styles.settingsForm}>
+        <section className={clsx(tw.card, 'max-w-[760px]')}>
+          <form onSubmit={savePassword} className="flex flex-col gap-4">
             {pwError && (
-              <div className={styles.formError} role="alert">
+              <div className={tw.formError} role="alert">
                 <AlertTriangle size={16} aria-hidden="true" />
                 <span>{pwError}</span>
               </div>
             )}
-            <div className={styles.formGridTwo}>
-              <label className={clsx(styles.field, styles.fieldFull)}>
-                <span className={styles.fieldLabel}>Username</span>
-                <input className={styles.input} value={pwUsername} onChange={e => setPwUsername(e.target.value)} autoComplete="username" />
+            <div className={tw.formGridTwo}>
+              <label className={clsx(tw.field, tw.fieldFull)}>
+                <span className={tw.fieldLabel}>Username</span>
+                <input className={tw.input} value={pwUsername} onChange={e => setPwUsername(e.target.value)} autoComplete="username" />
               </label>
-              <label className={clsx(styles.field, styles.fieldFull)}>
-                <span className={styles.fieldLabel}>Current password</span>
-                <input className={styles.input} type="password" value={oldPassword} onChange={e => setOldPassword(e.target.value)} autoComplete="current-password" />
+              <label className={clsx(tw.field, tw.fieldFull)}>
+                <span className={tw.fieldLabel}>Current password</span>
+                <input className={tw.input} type="password" value={oldPassword} onChange={e => setOldPassword(e.target.value)} autoComplete="current-password" />
               </label>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>New password</span>
-                <input className={styles.input} type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" />
+              <label className={tw.field}>
+                <span className={tw.fieldLabel}>New password</span>
+                <input className={tw.input} type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" />
               </label>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>Confirm new password</span>
-                <input className={styles.input} type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password" />
+              <label className={tw.field}>
+                <span className={tw.fieldLabel}>Confirm new password</span>
+                <input className={tw.input} type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password" />
               </label>
             </div>
-            <div className={styles.settingsActions}>
-              <button type="submit" className={styles.btnPrimary} disabled={pwSaving}>
+            <div className="flex justify-end border-t border-crm-line pt-3">
+              <button type="submit" className={tw.btnPrimary} disabled={pwSaving}>
                 {pwSaving ? <Spinner size={15} /> : <KeyRound size={15} aria-hidden="true" />}
                 {pwSaving ? 'Updating…' : 'Change password'}
               </button>

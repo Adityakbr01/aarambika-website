@@ -24,6 +24,7 @@ import {
   type CrmRoute,
   type EventsAreasFocus,
 } from './crmNav';
+import './crm.css';
 import { ToastProvider, useToast } from './crmUi';
 import CrmLogin from './CrmLogin';
 import CrmShell from './CrmShell';

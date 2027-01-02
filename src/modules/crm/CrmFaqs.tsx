@@ -2,7 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import clsx from 'clsx';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Eye,
+  GripVertical,
   HelpCircle,
   Pencil,
   Plus,
@@ -25,9 +28,8 @@ import {
   type FaqSubRecord,
   type PageOption,
 } from './crmApi';
-import { activeStatusTone, errorMessage } from './crmUtils';
-import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, useToast } from './crmUi';
-import styles from './Crm.module.css';
+import { activeStatusTone, errorMessage, moveItem } from './crmUtils';
+import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, tw, useToast } from './crmUi';
 
 const EMPTY_PAGE: PaginationMeta = { currentPage: 1, lastPage: 1, perPage: 10, total: 0, from: null, to: null };
 
@@ -62,19 +64,12 @@ export default function CrmFaqs() {
         setPagination(res.pagination);
         setError('');
       })
-      .catch(err => {
-        if (alive) setError(errorMessage(err, 'Could not load FAQs right now.'));
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+      .catch(err => { if (alive) setError(errorMessage(err, 'Could not load FAQs right now.')); })
+      .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [page, query, statusFilter, refreshTick]);
 
-  const reload = () => {
-    setLoading(true);
-    setRefreshTick(t => t + 1);
-  };
+  const reload = () => { setLoading(true); setRefreshTick(t => t + 1); };
 
   const toggleStatus = async (group: FaqGroupRecord) => {
     if (busyId !== null) return;
@@ -107,96 +102,67 @@ export default function CrmFaqs() {
   };
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeaderRow}>
+    <div className={tw.page}>
+      <header className={tw.pageHeaderRow}>
         <div>
-          <h1 className={styles.pageHeading}>FAQs</h1>
-          <p className={styles.pageSubheading}>Manage grouped questions &amp; answers assigned to website pages.</p>
+          <h1 className={tw.pageHeading}>FAQs</h1>
+          <p className={tw.pageSubheading}>Manage grouped questions &amp; answers assigned to website pages.</p>
         </div>
-        <div className={styles.pageHeaderControls}>
-          <button type="button" className={styles.btnSoftSm} onClick={reload} disabled={loading}>
+        <div className={tw.pageHeaderControls}>
+          <button type="button" className={tw.btnSoftSm} onClick={reload} disabled={loading}>
             {loading ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />} Refresh
           </button>
-          <button type="button" className={styles.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
+          <button type="button" className={tw.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
             <Plus size={15} aria-hidden="true" /> New FAQ group
           </button>
         </div>
       </header>
 
-      <section className={styles.bookingFilterBar}>
-        <form
-          className={styles.filterSearch}
-          onSubmit={e => { e.preventDefault(); setLoading(true); setPage(1); setQuery(searchInput.trim()); }}
-        >
-          <Search size={16} className={styles.searchIcon} aria-hidden="true" />
-          <input
-            className={styles.searchInput}
-            type="search"
-            value={searchInput}
-            onChange={e => setSearchInput(e.target.value)}
-            placeholder="Search FAQ topics"
-            aria-label="Search FAQ topics"
-          />
+      <section className={tw.filterBar}>
+        <form className={tw.searchWrap} onSubmit={e => { e.preventDefault(); setLoading(true); setPage(1); setQuery(searchInput.trim()); }}>
+          <Search size={16} className={tw.searchIcon} aria-hidden="true" />
+          <input className={tw.searchInput} type="search" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="Search FAQ topics" aria-label="Search FAQ topics" />
           {searchInput && (
-            <button
-              type="button"
-              className={styles.searchClear}
-              onClick={() => { setSearchInput(''); setLoading(true); setPage(1); setQuery(''); }}
-              aria-label="Clear search"
-            >
+            <button type="button" className={tw.searchClear} onClick={() => { setSearchInput(''); setLoading(true); setPage(1); setQuery(''); }} aria-label="Clear search">
               <X size={14} />
             </button>
           )}
         </form>
-        <div className={styles.enquiryTabs} role="group" aria-label="Filter by status">
+        <div className={tw.tabRow} role="group" aria-label="Filter by status">
           {[
             { value: '', label: 'All' },
             { value: 'Active', label: 'Active' },
             { value: 'Inactive', label: 'Inactive' },
           ].map(opt => (
-            <button
-              key={opt.label}
-              type="button"
-              className={clsx(styles.enquiryTab, statusFilter === opt.value && styles.enquiryTabActive)}
-              onClick={() => { setLoading(true); setPage(1); setStatusFilter(opt.value); }}
-            >
+            <button key={opt.label} type="button" className={clsx(tw.tabBtn, statusFilter === opt.value ? tw.tabBtnActive : tw.tabBtnInactive)} onClick={() => { setLoading(true); setPage(1); setStatusFilter(opt.value); }}>
               {opt.label}
             </button>
           ))}
         </div>
       </section>
 
-      <section className={clsx(styles.card, styles.tableCard)}>
+      <section className={tw.tableCard}>
         {loading ? (
           <LoadingState label="Loading FAQs…" />
         ) : error && items.length === 0 ? (
-          <EmptyState
-            icon={<AlertTriangle size={24} />}
-            title="Could not load FAQs"
-            message={error}
-            action={<button type="button" className={styles.btnPrimary} onClick={reload}>Retry</button>}
-          />
+          <EmptyState icon={<AlertTriangle size={24} />} title="Could not load FAQs" message={error} action={<button type="button" className={tw.btnPrimary} onClick={reload}>Retry</button>} />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<HelpCircle size={24} />}
             title="No FAQ groups yet"
             message="Create a topic group tied to a page slug and add as many Q&As as needed."
-            action={
-              <button type="button" className={styles.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
-                <Plus size={15} aria-hidden="true" /> Create FAQ group
-              </button>
-            }
+            action={<button type="button" className={tw.btnPrimary} onClick={() => setModal({ mode: 'new' })}><Plus size={15} aria-hidden="true" /> Create FAQ group</button>}
           />
         ) : (
-          <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="FAQ topics">
-            <table className={clsx(styles.table, styles.bookingTable)}>
+          <div className={tw.tableWrap} tabIndex={0} role="region" aria-label="FAQ topics">
+            <table className={clsx(tw.table, 'crm-stack-table')}>
               <thead>
                 <tr>
-                  <th>Target page</th>
-                  <th>Questions</th>
-                  <th>Preview</th>
-                  <th>Status</th>
-                  <th className={styles.thRight}>Actions</th>
+                  <th className={tw.th}>Target page</th>
+                  <th className={tw.th}>Questions</th>
+                  <th className={tw.th}>Preview</th>
+                  <th className={tw.th}>Status</th>
+                  <th className={clsx(tw.th, tw.thRight)}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -204,37 +170,20 @@ export default function CrmFaqs() {
                   const isActive = group.faq_status.toLowerCase() === 'active';
                   const firstQ = group.subs[0]?.faq_que || '—';
                   return (
-                    <tr key={group.id}>
-                      <td data-label="Target page"><strong>{group.faq_for || `FAQ #${group.id}`}</strong></td>
-                      <td data-label="Questions"><span className={styles.softPill}>{group.subs.length} Q&amp;A</span></td>
-                      <td data-label="Preview"><span className={styles.mutedText}>{firstQ}</span></td>
-                      <td data-label="Status">
-                        <button
-                          type="button"
-                          className={styles.statusToggleBtn}
-                          onClick={() => void toggleStatus(group)}
-                          disabled={busyId === group.id}
-                          title="Click to toggle status"
-                        >
+                    <tr key={group.id} className="last:[&>td]:border-b-0">
+                      <td data-label="Target page" className={tw.td}><strong className="text-crm-forest-deep">{group.faq_for || `FAQ #${group.id}`}</strong></td>
+                      <td data-label="Questions" className={tw.td}><span className={tw.softPill}>{group.subs.length} Q&amp;A</span></td>
+                      <td data-label="Preview" className={tw.td}><span className={tw.mutedText}>{firstQ}</span></td>
+                      <td data-label="Status" className={tw.td}>
+                        <button type="button" className="cursor-pointer border-0 bg-transparent p-0" onClick={() => void toggleStatus(group)} disabled={busyId === group.id} title="Click to toggle status">
                           <Badge tone={activeStatusTone(group.faq_status)}>{isActive ? 'Active' : 'Inactive'}</Badge>
                         </button>
                       </td>
-                      <td className={styles.thRight}>
-                        <div className={styles.eventRowActions}>
-                          <button type="button" className={styles.eventSquareBtn} onClick={() => setViewing(group)} aria-label="View questions">
-                            <Eye size={14} />
-                          </button>
-                          <button type="button" className={styles.eventSquareBtn} onClick={() => setModal({ mode: 'edit', id: group.id })} aria-label="Edit FAQ group">
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className={clsx(styles.eventSquareBtn, styles.btnDeactivate)}
-                            onClick={() => setPendingDelete(group)}
-                            aria-label="Delete FAQ group"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                      <td className={clsx(tw.td, tw.thRight)}>
+                        <div className={tw.rowActions}>
+                          <button type="button" className={tw.squareBtn} onClick={() => setViewing(group)} aria-label="View questions"><Eye size={14} /></button>
+                          <button type="button" className={tw.squareBtn} onClick={() => setModal({ mode: 'edit', id: group.id })} aria-label="Edit FAQ group"><Pencil size={14} /></button>
+                          <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(group)} aria-label="Delete FAQ group"><Trash2 size={14} /></button>
                         </div>
                       </td>
                     </tr>
@@ -247,33 +196,21 @@ export default function CrmFaqs() {
       </section>
 
       {pagination.total > 0 && (
-        <Pagination
-          page={pagination.currentPage}
-          lastPage={pagination.lastPage}
-          total={pagination.total}
-          from={pagination.from}
-          to={pagination.to}
-          onChange={p => { setLoading(true); setPage(p); }}
-        />
+        <Pagination page={pagination.currentPage} lastPage={pagination.lastPage} total={pagination.total} from={pagination.from} to={pagination.to} onChange={p => { setLoading(true); setPage(p); }} />
       )}
 
       {modal && (
-        <FaqFormModal
-          faqId={modal.mode === 'edit' ? modal.id : 'new'}
-          pages={pages}
-          onClose={() => setModal(null)}
-          onSaved={() => { setModal(null); reload(); }}
-        />
+        <FaqFormModal faqId={modal.mode === 'edit' ? modal.id : 'new'} pages={pages} onClose={() => setModal(null)} onSaved={() => { setModal(null); reload(); }} />
       )}
 
       {viewing && (
         <Modal title={viewing.faq_for || 'FAQ Group'} eyebrow={`${viewing.subs.length} questions`} size="md" onClose={() => setViewing(null)}>
-          <div className={styles.modalBody}>
+          <div className={tw.modalBody}>
             {viewing.subs.map((sub, i) => (
-              <details key={sub.id ?? i} className={styles.faqPreviewItem} open={i === 0}>
-                <summary><strong>Q{i + 1}.</strong> {sub.faq_que}</summary>
-                {sub.faq_heading && <small className={styles.faqHeadingTag}>{sub.faq_heading}</small>}
-                <p>{sub.faq_ans}</p>
+              <details key={sub.id ?? i} className="rounded-[10px] border border-crm-line bg-crm-tint px-3.5 py-3" open={i === 0}>
+                <summary className="cursor-pointer text-[13.5px] font-semibold text-crm-forest-deep"><strong>Q{i + 1}.</strong> {sub.faq_que}</summary>
+                {sub.faq_heading && <small className="mt-1.5 inline-block text-[11px] font-bold text-crm-gold-ink">{sub.faq_heading}</small>}
+                <p className="mt-2 mb-0 text-[13px] text-crm-ink-soft">{sub.faq_ans}</p>
               </details>
             ))}
           </div>
@@ -292,10 +229,6 @@ export default function CrmFaqs() {
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Grouped FAQ Form Modal (supports DELETE /faq-sub/{id})                      */
-/* -------------------------------------------------------------------------- */
 
 function emptySub(index: number, faqFor: string): FaqSubRecord & { key: string } {
   return {
@@ -330,6 +263,8 @@ function FaqFormModal({
   const [error, setError] = useState('');
   const [pendingSubDelete, setPendingSubDelete] = useState<(FaqSubRecord & { key: string }) | null>(null);
   const [deletingSub, setDeletingSub] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -343,17 +278,17 @@ function FaqFormModal({
           ? group.subs.map((s, idx) => ({ ...s, key: 'existing-' + (s.id ?? idx) }))
           : [emptySub(1, group.faq_for)]);
       })
-      .catch(err => {
-        if (alive) setError(errorMessage(err, 'Could not load FAQ details.'));
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+      .catch(err => { if (alive) setError(errorMessage(err, 'Could not load FAQ details.')); })
+      .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [faqId, isEdit]);
 
   const updateSub = (key: string, patch: Partial<FaqSubRecord>) => {
     setSubs(prev => prev.map(row => row.key === key ? { ...row, ...patch } : row));
+  };
+
+  const reorderSubs = (from: number, to: number) => {
+    setSubs(prev => moveItem(prev, from, to).map((row, idx) => ({ ...row, faq_sort: idx + 1 })));
   };
 
   const requestRemoveSub = (row: FaqSubRecord & { key: string }) => {
@@ -412,37 +347,32 @@ function FaqFormModal({
 
   return (
     <>
-      <Modal
-        title={isEdit ? 'Edit FAQ group' : 'New FAQ group'}
-        eyebrow="FAQs"
-        size="lg"
-        onClose={() => { if (!saving && !deletingSub) onClose(); }}
-      >
+      <Modal title={isEdit ? 'Edit FAQ group' : 'New FAQ group'} eyebrow="FAQs" size="lg" onClose={() => { if (!saving && !deletingSub) onClose(); }}>
         {loading ? (
-          <div className={styles.modalBody}><LoadingState variant="form" label="Loading FAQ group…" /></div>
+          <div className={tw.modalBody}><LoadingState variant="form" label="Loading FAQ group…" /></div>
         ) : (
-          <form className={styles.catalogForm} onSubmit={handleSubmit} noValidate>
-            <div className={styles.modalBody}>
-              {error && <div className={styles.formError} role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
+          <form className={tw.catalogForm} onSubmit={handleSubmit} noValidate>
+            <div className={tw.modalBody}>
+              {error && <div className={tw.formError} role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
 
-              <div className={styles.formGridTwo}>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Target page / slug <em>*</em></span>
+              <div className={tw.formGridTwo}>
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Target page / slug <em className="not-italic text-crm-terracotta">*</em></span>
                   {pages.length > 0 ? (
-                    <select className={styles.select} value={faqFor} onChange={e => setFaqFor(e.target.value)}>
+                    <select className={tw.select} value={faqFor} onChange={e => setFaqFor(e.target.value)}>
                       <option value="">Select target page…</option>
                       {faqFor && !pages.some(p => p.url === faqFor) && <option value={faqFor}>{faqFor}</option>}
                       {pages.map(p => <option key={p.url} value={p.url}>{p.name} ({p.url})</option>)}
                     </select>
                   ) : (
-                    <input className={styles.input} value={faqFor} onChange={e => setFaqFor(e.target.value)} placeholder="e.g. home, about, spaces" />
+                    <input className={tw.input} value={faqFor} onChange={e => setFaqFor(e.target.value)} placeholder="e.g. home, about, spaces" />
                   )}
                 </label>
 
                 {isEdit && (
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Group status</span>
-                    <select className={styles.select} value={status} onChange={e => setStatus(e.target.value)}>
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>Group status</span>
+                    <select className={tw.select} value={status} onChange={e => setStatus(e.target.value)}>
                       <option value="Active">Active</option>
                       <option value="Inactive">Inactive</option>
                     </select>
@@ -450,32 +380,87 @@ function FaqFormModal({
                 )}
               </div>
 
-              <div className={styles.formSectionHeadRow}>
-                <h3 className={styles.formSectionTitle}>Questions &amp; answers</h3>
-                <button type="button" className={styles.btnSoftSm} onClick={() => setSubs(prev => [...prev, emptySub(prev.length + 1, faqFor)])}>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="m-0 text-[14.5px] font-bold text-crm-forest-deep">Questions &amp; answers</h3>
+                <button type="button" className={tw.btnSoftSm} onClick={() => setSubs(prev => [...prev, emptySub(prev.length + 1, faqFor)])}>
                   <Plus size={14} aria-hidden="true" /> Add question
                 </button>
               </div>
 
-              <div className={styles.faqSubList}>
+              <div className="flex flex-col gap-3">
                 {subs.map((sub, idx) => (
-                  <div key={sub.key} className={styles.faqSubCard}>
-                    <div className={styles.faqSubHead}>
-                      <span className={styles.softPill}>Q{idx + 1}</span>
-                      <div className={styles.eventRowActions}>
+                  <div
+                    key={sub.key}
+                    draggable={!saving}
+                    onDragStart={event => {
+                      if ((event.target as HTMLElement).closest('input, textarea, select, button')) {
+                        event.preventDefault();
+                        return;
+                      }
+                      setDragIndex(idx);
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', String(idx));
+                    }}
+                    onDragOver={event => {
+                      event.preventDefault();
+                      if (dragIndex !== null && dropIndex !== idx) setDropIndex(idx);
+                    }}
+                    onDrop={event => {
+                      event.preventDefault();
+                      const from = dragIndex ?? Number(event.dataTransfer.getData('text/plain'));
+                      if (Number.isInteger(from)) reorderSubs(from, idx);
+                      setDragIndex(null);
+                      setDropIndex(null);
+                    }}
+                    onDragEnd={() => { setDragIndex(null); setDropIndex(null); }}
+                    className={clsx(
+                      'flex flex-col gap-2.5 rounded-xl border bg-crm-tint p-3.5 transition',
+                      dragIndex === idx && 'opacity-50',
+                      dropIndex === idx && dragIndex !== idx
+                        ? 'border-crm-forest ring-2 ring-crm-forest/40'
+                        : 'border-crm-line',
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <span
+                        className="inline-flex cursor-grab items-center gap-1.5 text-crm-muted active:cursor-grabbing"
+                        title="Drag to reorder question"
+                      >
+                        <GripVertical size={15} aria-hidden="true" />
+                        <span className={tw.softPill}>Q{idx + 1}</span>
+                      </span>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          className="grid h-8 w-8 flex-none place-items-center rounded-lg border border-crm-line-strong bg-white text-crm-ink-soft hover:bg-crm-bg disabled:opacity-35"
+                          onClick={() => reorderSubs(idx, idx - 1)}
+                          disabled={saving || idx === 0}
+                          aria-label={`Move question ${idx + 1} up`}
+                          title="Move up"
+                        >
+                          <ArrowUp size={13} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="grid h-8 w-8 flex-none place-items-center rounded-lg border border-crm-line-strong bg-white text-crm-ink-soft hover:bg-crm-bg disabled:opacity-35"
+                          onClick={() => reorderSubs(idx, idx + 1)}
+                          disabled={saving || idx === subs.length - 1}
+                          aria-label={`Move question ${idx + 1} down`}
+                          title="Move down"
+                        >
+                          <ArrowDown size={13} aria-hidden="true" />
+                        </button>
                         <input
-                          className={styles.inputSm}
+                          className={clsx(tw.inputSm, 'w-16 flex-none')}
                           type="number"
                           min={1}
-                          style={{ width: 64 }}
                           value={sub.faq_sort}
                           onChange={e => updateSub(sub.key, { faq_sort: Number(e.target.value) || 1 })}
                           aria-label={`Sort order for question ${idx + 1}`}
                         />
                         {isEdit && (
                           <select
-                            className={styles.selectSm}
-                            style={{ width: 96 }}
+                            className={clsx(tw.selectSm, 'w-[96px] flex-none')}
                             value={sub.faq_status}
                             onChange={e => updateSub(sub.key, { faq_status: e.target.value === 'Inactive' ? 'Inactive' : 'Active' })}
                           >
@@ -483,24 +468,24 @@ function FaqFormModal({
                             <option value="Inactive">Inactive</option>
                           </select>
                         )}
-                        <button type="button" className={clsx(styles.eventSquareBtn, styles.btnDeactivate)} onClick={() => requestRemoveSub(sub)} aria-label="Remove question">
+                        <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => requestRemoveSub(sub)} aria-label="Remove question">
                           <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
 
-                    <div className={styles.formGridTwo}>
-                      <label className={clsx(styles.field, styles.fieldFull)}>
-                        <span className={styles.fieldLabel}>Heading <small>Optional</small></span>
-                        <input className={styles.input} value={sub.faq_heading} onChange={e => updateSub(sub.key, { faq_heading: e.target.value })} placeholder="e.g. Booking & Capacity" />
+                    <div className={tw.formGridTwo}>
+                      <label className={clsx(tw.field, tw.fieldFull)}>
+                        <span className={tw.fieldLabel}>Heading <small className="font-medium text-crm-soft">Optional</small></span>
+                        <input className={tw.input} value={sub.faq_heading} onChange={e => updateSub(sub.key, { faq_heading: e.target.value })} placeholder="e.g. Booking & Capacity" />
                       </label>
-                      <label className={clsx(styles.field, styles.fieldFull)}>
-                        <span className={styles.fieldLabel}>Question <em>*</em></span>
-                        <input className={styles.input} value={sub.faq_que} onChange={e => updateSub(sub.key, { faq_que: e.target.value })} placeholder="Enter question" />
+                      <label className={clsx(tw.field, tw.fieldFull)}>
+                        <span className={tw.fieldLabel}>Question <em className="not-italic text-crm-terracotta">*</em></span>
+                        <input className={tw.input} value={sub.faq_que} onChange={e => updateSub(sub.key, { faq_que: e.target.value })} placeholder="Enter question" />
                       </label>
-                      <label className={clsx(styles.field, styles.fieldFull)}>
-                        <span className={styles.fieldLabel}>Answer <em>*</em></span>
-                        <textarea className={styles.textarea} rows={3} value={sub.faq_ans} onChange={e => updateSub(sub.key, { faq_ans: e.target.value })} placeholder="Enter answer" />
+                      <label className={clsx(tw.field, tw.fieldFull)}>
+                        <span className={tw.fieldLabel}>Answer <em className="not-italic text-crm-terracotta">*</em></span>
+                        <textarea className={tw.textarea} rows={3} value={sub.faq_ans} onChange={e => updateSub(sub.key, { faq_ans: e.target.value })} placeholder="Enter answer" />
                       </label>
                     </div>
                   </div>
@@ -508,11 +493,11 @@ function FaqFormModal({
               </div>
             </div>
 
-            <div className={styles.modalFooter}>
-              <span className={styles.modalFootNote}>Removing a saved question deletes it immediately.</span>
-              <div className={styles.modalFootActions}>
-                <button type="button" className={styles.btnGhost} onClick={onClose} disabled={saving}>Cancel</button>
-                <button type="submit" className={styles.btnPrimary} disabled={saving}>
+            <div className={tw.modalFooter}>
+              <span className={tw.modalFootNote}>Removing a saved question deletes it immediately.</span>
+              <div className={tw.modalFootActions}>
+                <button type="button" className={tw.btnGhost} onClick={onClose} disabled={saving}>Cancel</button>
+                <button type="submit" className={tw.btnPrimary} disabled={saving}>
                   {saving && <Spinner size={15} />}
                   {saving ? 'Saving…' : isEdit ? 'Update FAQ group' : 'Save FAQ group'}
                 </button>

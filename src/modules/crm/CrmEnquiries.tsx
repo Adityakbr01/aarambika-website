@@ -39,11 +39,26 @@ import {
   telHref,
   whatsappHref,
 } from './crmUtils';
-import { ConfirmDialog, EmptyState, LoadingState, Spinner, useToast } from './crmUi';
+import { ConfirmDialog, EmptyState, LoadingState, Spinner, tw, useToast, type Tone } from './crmUi';
 import type { BookingPrefill } from './CrmBookings';
-import styles from './Crm.module.css';
 
 type BucketFilter = 'new' | 'followup' | 'closed' | 'all';
+
+const STATUS_PILL_TONES: Record<Tone, string> = {
+  success: 'bg-crm-booked text-white',
+  warning: 'bg-[#f3dfa0] text-[#5c4310]',
+  danger: 'bg-crm-terracotta text-white',
+  info: 'bg-crm-finish text-white',
+  neutral: 'bg-[#e4ded1] text-[#46433b]',
+};
+
+const MINI_BADGE_TONES: Record<Tone, string> = {
+  success: 'bg-[#e5f1e7] text-[#225a37]',
+  warning: 'bg-[#f3e6ca] text-[#705018]',
+  danger: 'bg-[#f8e3dc] text-[#9c402c]',
+  info: 'bg-[#e3ebe7] text-[#36564a]',
+  neutral: 'bg-[#eeeadf] text-[#5b574f]',
+};
 
 export default function CrmEnquiries({
   onConvertToBooking,
@@ -119,10 +134,7 @@ export default function CrmEnquiries({
     [filtered, selectedId],
   );
 
-  const parsed = useMemo(
-    () => parseEnquiryMessage(activeEnquiry?.message || ''),
-    [activeEnquiry],
-  );
+  const parsed = useMemo(() => parseEnquiryMessage(activeEnquiry?.message || ''), [activeEnquiry]);
 
   const matchedHall = useMemo(() => {
     if (!activeEnquiry) return null;
@@ -194,30 +206,25 @@ export default function CrmEnquiries({
   ];
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeaderRow}>
+    <div className={tw.page}>
+      <header className={tw.pageHeaderRow}>
         <div>
-          <h1 className={styles.pageHeading}>Enquiries</h1>
-          <p className={styles.pageSubheading}>Review website enquiries and convert them into bookings.</p>
+          <h1 className={tw.pageHeading}>Enquiries</h1>
+          <p className={tw.pageSubheading}>Review website enquiries and convert them into bookings.</p>
         </div>
-        <div className={styles.pageHeaderControls}>
-          <button
-            type="button"
-            className={styles.btnSoftSm}
-            onClick={() => void load(false)}
-            disabled={refreshing || loading}
-          >
+        <div className={tw.pageHeaderControls}>
+          <button type="button" className={tw.btnSoftSm} onClick={() => void load(false)} disabled={refreshing || loading}>
             {refreshing ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
             Refresh
           </button>
         </div>
       </header>
 
-      <section className={styles.enquiryToolbar} aria-label="Search and filter enquiries">
-        <div className={styles.filterSearch}>
-          <Search size={16} className={styles.searchIcon} aria-hidden="true" />
+      <section className={tw.filterBar} aria-label="Search and filter enquiries">
+        <div className={tw.searchWrap}>
+          <Search size={16} className={tw.searchIcon} aria-hidden="true" />
           <input
-            className={styles.searchInput}
+            className={tw.searchInput}
             type="search"
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -225,13 +232,13 @@ export default function CrmEnquiries({
             aria-label="Search enquiries"
           />
           {search && (
-            <button type="button" className={styles.searchClear} onClick={() => setSearch('')} aria-label="Clear search">
+            <button type="button" className={tw.searchClear} onClick={() => setSearch('')} aria-label="Clear search">
               <X size={15} />
             </button>
           )}
         </div>
 
-        <div className={styles.enquiryTabs} role="tablist" aria-label="Enquiry status filter">
+        <div className={tw.tabRow} role="tablist" aria-label="Enquiry status filter">
           {tabs.map(tab => {
             const active = bucket === tab.id;
             return (
@@ -240,7 +247,7 @@ export default function CrmEnquiries({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                className={clsx(styles.enquiryTab, active && styles.enquiryTabActive)}
+                className={clsx(tw.tabBtn, active ? tw.tabBtnActive : tw.tabBtnInactive)}
                 onClick={() => setBucket(tab.id)}
               >
                 {tab.label} ({tab.count})
@@ -251,28 +258,27 @@ export default function CrmEnquiries({
       </section>
 
       {loading ? (
-        <section className={styles.card}><LoadingState variant="split" label="Loading enquiries…" /></section>
+        <section className={tw.card}><LoadingState variant="split" label="Loading enquiries…" /></section>
       ) : error && enquiries.length === 0 ? (
-        <section className={styles.card}>
+        <section className={tw.card}>
           <EmptyState
             icon={<AlertTriangle size={24} />}
             title="Could not load enquiries"
             message={error}
             action={
-              <button type="button" className={styles.btnPrimary} onClick={() => void load(true)}>
+              <button type="button" className={tw.btnPrimary} onClick={() => void load(true)}>
                 <RefreshCw size={15} aria-hidden="true" /> Try again
               </button>
             }
           />
         </section>
       ) : (
-        <div className={styles.enquirySplit}>
-          {/* Left column: scrollable enquiry list */}
-          <section className={clsx(styles.card, styles.enquiryListCard)} aria-label="Enquiries list">
-            <header className={styles.enquiryListHead}>
-              <strong>{filtered.length} {filtered.length === 1 ? 'Enquiry' : 'Enquiries'}</strong>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+          <section className={clsx(tw.card, 'flex flex-col overflow-hidden p-0')} aria-label="Enquiries list">
+            <header className="flex items-center justify-between border-b border-crm-line bg-crm-tint px-4 py-3">
+              <strong className="text-[13px] font-bold text-crm-forest-deep">{filtered.length} {filtered.length === 1 ? 'Enquiry' : 'Enquiries'}</strong>
               <select
-                className={styles.enquirySort}
+                className="bg-transparent font-crm-sans text-xs font-semibold text-crm-ink-soft focus:outline-none"
                 value={sortOrder}
                 onChange={e => setSortOrder(e.target.value as 'latest' | 'oldest')}
                 aria-label="Sort enquiries"
@@ -283,12 +289,12 @@ export default function CrmEnquiries({
             </header>
 
             {filtered.length === 0 ? (
-              <div className={styles.enquiryEmptyList}>
+              <div className="flex flex-col items-center gap-2 p-10 text-center text-crm-muted">
                 <MessageSquare size={22} aria-hidden="true" />
-                <p>No enquiries in this view.</p>
+                <p className="m-0 text-[13px]">No enquiries in this view.</p>
               </div>
             ) : (
-              <ul className={styles.enquiryList}>
+              <ul className="m-0 flex max-h-[540px] list-none flex-col divide-y divide-[#f0ebe2] overflow-y-auto p-0">
                 {filtered.map(item => {
                   const active = activeEnquiry?.id === item.id;
                   const tone = enquiryStatusTone(item.status);
@@ -296,17 +302,22 @@ export default function CrmEnquiries({
                     <li key={item.id}>
                       <button
                         type="button"
-                        className={clsx(styles.enquiryListItem, active && styles.enquiryListItemActive)}
+                        className={clsx(
+                          'flex w-full items-start gap-3 px-4 py-3 text-left transition',
+                          active ? 'bg-[#fbf4e2]' : 'hover:bg-[#fbf8f1]',
+                        )}
                         onClick={() => setSelectedId(item.id)}
                       >
-                        <span className={styles.enquiryAvatar} aria-hidden="true">{initials(item.name)}</span>
-                        <span className={styles.enquiryListCopy}>
-                          <span className={styles.enquiryListTop}>
-                            <strong>{item.name}</strong>
-                            <small>{relativeDateLabel(item.created_at)}</small>
+                        <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-[#efe6d4] text-[11.5px] font-bold text-crm-forest-deep" aria-hidden="true">
+                          {initials(item.name)}
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <strong className="truncate text-[13px] font-bold text-crm-forest-deep">{item.name}</strong>
+                            <small className="flex-none text-[11px] text-crm-muted">{relativeDateLabel(item.created_at)}</small>
                           </span>
-                          <span className={styles.enquiryListSnippet}>{item.message || item.service || 'Website enquiry'}</span>
-                          <span className={clsx(styles.enquiryMiniBadge, styles['enquiryBadge_' + tone])}>
+                          <span className="line-clamp-2 text-xs text-crm-ink-soft">{item.message || item.service || 'Website enquiry'}</span>
+                          <span className={clsx('w-fit rounded-full px-2 py-0.5 text-[10.5px] font-bold', MINI_BADGE_TONES[tone])}>
                             {enquiryStatusLabel(item.status)}
                           </span>
                         </span>
@@ -318,8 +329,7 @@ export default function CrmEnquiries({
             )}
           </section>
 
-          {/* Right column: detail pane */}
-          <section className={clsx(styles.card, styles.enquiryDetailCard)} aria-label="Selected enquiry details">
+          <section className={clsx(tw.card, 'flex flex-col gap-4')} aria-label="Selected enquiry details">
             {!activeEnquiry ? (
               <EmptyState
                 icon={<MessageSquare size={24} />}
@@ -328,26 +338,28 @@ export default function CrmEnquiries({
               />
             ) : (
               <>
-                <header className={styles.enquiryDetailHead}>
-                  <span className={styles.enquiryDetailAvatar} aria-hidden="true">{initials(activeEnquiry.name)}</span>
-                  <div className={styles.enquiryDetailIdentity}>
-                    <h2>{activeEnquiry.name}</h2>
-                    <div className={styles.enquiryContactLine}>
+                <header className="flex flex-wrap items-center gap-3.5 border-b border-crm-line pb-4">
+                  <span className="grid h-12 w-12 flex-none place-items-center rounded-full bg-[#efe6d4] text-sm font-bold text-crm-forest-deep" aria-hidden="true">
+                    {initials(activeEnquiry.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="m-0 font-crm-serif text-[1.55rem] font-bold text-crm-forest-deep">{activeEnquiry.name}</h2>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-crm-ink-soft">
                       {activeEnquiry.mobile && (
-                        <a href={telHref(activeEnquiry.mobile)}>
+                        <a href={telHref(activeEnquiry.mobile)} className="inline-flex items-center gap-1 hover:text-crm-forest-deep">
                           <Phone size={13} aria-hidden="true" /> {activeEnquiry.mobile}
                         </a>
                       )}
                       {activeEnquiry.email && (
-                        <a href={'mailto:' + activeEnquiry.email}>
+                        <a href={'mailto:' + activeEnquiry.email} className="inline-flex items-center gap-1 hover:text-crm-forest-deep">
                           <Mail size={13} aria-hidden="true" /> {activeEnquiry.email}
                         </a>
                       )}
                     </div>
                   </div>
-                  <div className={styles.statusCell}>
+                  <div className="inline-flex items-center gap-1.5">
                     <select
-                      className={clsx(styles.statusSelect, styles['status_' + enquiryStatusTone(activeEnquiry.status)])}
+                      className={clsx('crm-status-select h-[30px] cursor-pointer rounded-full pl-3 font-crm-sans text-[11.5px] font-bold', STATUS_PILL_TONES[enquiryStatusTone(activeEnquiry.status)])}
                       value={canonicalEnquiryStatus(activeEnquiry.status)}
                       onChange={e => void handleStatusChange(e.target.value)}
                       disabled={statusBusy}
@@ -361,49 +373,49 @@ export default function CrmEnquiries({
                   </div>
                 </header>
 
-                <div className={styles.enquiryMessageBubble}>
-                  <p>{activeEnquiry.message || activeEnquiry.service || 'No message body provided.'}</p>
-                  <small>{relativeDateLabel(activeEnquiry.created_at)}</small>
+                <div className="flex items-start justify-between gap-4 rounded-xl bg-crm-tint px-4 py-3.5 text-[13.5px] leading-relaxed text-crm-ink">
+                  <p className="m-0 whitespace-pre-line">{activeEnquiry.message || activeEnquiry.service || 'No message body provided.'}</p>
+                  <small className="flex-none text-[11px] text-crm-muted">{relativeDateLabel(activeEnquiry.created_at)}</small>
                 </div>
 
                 {(parsed.functionName || parsed.preferredDate || parsed.guests || matchedHall) && (
-                  <div className={styles.enquiryPreviewBox}>
+                  <div className="grid grid-cols-1 items-center gap-4 rounded-xl border border-crm-line bg-crm-surface p-3.5 sm:grid-cols-[180px_minmax(0,1fr)]">
                     {matchedHall && (
                       <img
                         src={crmHallThumb(matchedHall.hall, hallCover(matchedHall, ''))}
                         alt={matchedHall.hall}
-                        className={styles.enquiryPreviewImg}
+                        className="h-[116px] w-full rounded-lg bg-crm-bg object-contain p-1.5"
                       />
                     )}
-                    <div className={styles.enquiryPreviewCopy}>
-                      <h3>{matchedHall?.hall || activeEnquiry.service || 'Requested space'}</h3>
-                      <ul>
+                    <div>
+                      <h3 className="m-0 font-crm-serif text-[1.35rem] font-bold text-crm-forest-deep">{matchedHall?.hall || activeEnquiry.service || 'Requested space'}</h3>
+                      <ul className="mt-2 flex list-none flex-col gap-1.5 p-0 text-[12.5px] text-crm-ink-soft">
                         {(parsed.functionName || activeEnquiry.service) && (
-                          <li><Sparkles size={14} aria-hidden="true" /> {parsed.functionName || activeEnquiry.service}</li>
+                          <li className="inline-flex items-center gap-2"><Sparkles size={14} className="text-crm-gold-ink" aria-hidden="true" /> {parsed.functionName || activeEnquiry.service}</li>
                         )}
                         {parsed.preferredDate && (
-                          <li><CalendarPlus size={14} aria-hidden="true" /> Preferred: {parsed.preferredDate}{parsed.endDate ? ` – ${parsed.endDate}` : ''}</li>
+                          <li className="inline-flex items-center gap-2"><CalendarPlus size={14} className="text-crm-gold-ink" aria-hidden="true" /> Preferred: {parsed.preferredDate}{parsed.endDate ? ` – ${parsed.endDate}` : ''}</li>
                         )}
                         {parsed.guests && (
-                          <li><Users size={14} aria-hidden="true" /> Approx. {parsed.guests} guests</li>
+                          <li className="inline-flex items-center gap-2"><Users size={14} className="text-crm-gold-ink" aria-hidden="true" /> Approx. {parsed.guests} guests</li>
                         )}
                         {parsed.spaces?.length ? (
-                          <li><MessageSquare size={14} aria-hidden="true" /> {parsed.spaces.join(', ')}</li>
+                          <li className="inline-flex items-center gap-2"><MessageSquare size={14} className="text-crm-gold-ink" aria-hidden="true" /> {parsed.spaces.join(', ')}</li>
                         ) : null}
                       </ul>
                     </div>
                   </div>
                 )}
 
-                <footer className={styles.enquiryActions}>
+                <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-crm-line pt-4">
                   {activeEnquiry.mobile && (
-                    <a className={styles.btnSoft} href={telHref(activeEnquiry.mobile)}>
+                    <a className={tw.btnSoft} href={telHref(activeEnquiry.mobile)}>
                       <Phone size={15} aria-hidden="true" /> Call
                     </a>
                   )}
                   {activeEnquiry.mobile && (
                     <a
-                      className={styles.btnSoft}
+                      className={tw.btnSoft}
                       href={whatsappHref(activeEnquiry.mobile, `Hello ${activeEnquiry.name}, thank you for contacting Aarambika Convention Hall.`)}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -413,7 +425,7 @@ export default function CrmEnquiries({
                   )}
                   <button
                     type="button"
-                    className={clsx(styles.btnGhostSm, styles.btnDeactivate)}
+                    className={clsx(tw.squareBtn, tw.squareBtnDanger, 'h-[38px] w-[38px]')}
                     onClick={() => setPendingDelete(activeEnquiry)}
                     title="Delete enquiry"
                     aria-label="Delete enquiry"
@@ -422,7 +434,7 @@ export default function CrmEnquiries({
                   </button>
                   <button
                     type="button"
-                    className={styles.btnPrimary}
+                    className={clsx(tw.btnPrimary, 'w-full sm:ml-auto sm:w-auto')}
                     onClick={() => handleConvert(activeEnquiry)}
                   >
                     <CalendarPlus size={16} aria-hidden="true" /> Convert to booking

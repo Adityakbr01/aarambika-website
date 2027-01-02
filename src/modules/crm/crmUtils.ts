@@ -320,6 +320,16 @@ export function csvCell(value: unknown): string {
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
+export function moveItem<T>(list: T[], fromIndex: number, toIndex: number): T[] {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) {
+    return list;
+  }
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
 export function downloadCsv(filename: string, rows: unknown[][]): void {
   const csv = '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

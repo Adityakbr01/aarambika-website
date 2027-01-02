@@ -9,11 +9,14 @@ import {
 import clsx from 'clsx';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Ban,
   Briefcase,
   Cake,
   CalendarDays,
   CheckCircle2,
+  GripVertical,
   Heart,
   ImagePlus,
   Pencil,
@@ -58,6 +61,7 @@ import {
   crmHallThumb,
   errorMessage,
   formatDate,
+  moveItem,
   todayISO,
 } from './crmUtils';
 import type { EventsAreasFocus } from './crmNav';
@@ -67,13 +71,9 @@ import {
   LoadingState,
   Modal,
   Spinner,
+  tw,
   useToast,
 } from './crmUi';
-import styles from './Crm.module.css';
-
-/* -------------------------------------------------------------------------- */
-/* Helpers + copy                                                              */
-/* -------------------------------------------------------------------------- */
 
 const CATALOG_CONFIG = {
   hall: {
@@ -146,10 +146,6 @@ function eventTypeIcon(name: string) {
   if (/engagement|anniversary|haldi|mehendi|wedding/i.test(name)) return <Heart size={22} strokeWidth={1.45} aria-hidden="true" />;
   return <Sparkles size={22} strokeWidth={1.45} aria-hidden="true" />;
 }
-
-/* -------------------------------------------------------------------------- */
-/* Unified Events & Areas page (matching Mockup Images 6 & 8)                  */
-/* -------------------------------------------------------------------------- */
 
 type ModalState = { kind: CatalogKind; itemId: number | 'new' } | null;
 
@@ -224,19 +220,20 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
   const showHalls = focus !== 'functions';
 
   return (
-    <div className={styles.page}>
-      <header className={styles.eventsHeroCard}>
-        <div className={styles.eventsHeroCopy}>
-          <h1 className={styles.pageHeading}>Events &amp; areas</h1>
-          <p className={styles.pageSubheading}>
+    <div className={tw.page}>
+      <header className="grid grid-cols-1 items-center gap-5 overflow-hidden rounded-2xl border border-crm-line bg-crm-surface p-5 shadow-crm md:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex flex-col gap-2">
+          <h1 className={tw.pageHeading}>Events &amp; areas</h1>
+          <p className={tw.pageSubheading}>
             Curate event types, venue spaces, photo galleries and live availability.
           </p>
-          <div className={styles.eventsBannerTools}>
-            <label className={styles.eventsDateChip}>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <label className="relative inline-flex h-[34px] cursor-pointer items-center gap-1.5 rounded-[9px] border border-crm-line-strong bg-crm-bg px-3 text-[12.5px] font-semibold text-crm-forest-deep">
               <CalendarDays size={14} aria-hidden="true" />
               <span>Availability: {formatDate(selectedDate)}</span>
               <input
                 type="date"
+                className="absolute inset-0 cursor-pointer opacity-0"
                 value={selectedDate}
                 onChange={e => e.target.value && setSelectedDate(e.target.value)}
                 aria-label="Check venue area availability on date"
@@ -244,7 +241,7 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
             </label>
             <button
               type="button"
-              className={styles.btnSoftSm}
+              className={tw.btnSoftSm}
               onClick={() => void load(false)}
               disabled={refreshing || loading}
             >
@@ -253,35 +250,35 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
             </button>
           </div>
         </div>
-        <div className={styles.eventsHeroArtBox+" bg-transparent!"} aria-hidden="true">
-          <img src="/images/crm/events-areas-banner.webp" alt="" className={styles.eventsHeroArt} />
+        <div className="flex h-[136px] items-center justify-center bg-transparent md:h-[164px]" aria-hidden="true">
+          <img src="/images/crm/events-areas-banner.webp" alt="" className="h-full w-full object-contain" />
         </div>
       </header>
 
       {loading ? (
-        <section className={styles.card}><LoadingState variant="cards" label="Loading events & areas…" /></section>
+        <section className={tw.card}><LoadingState variant="cards" label="Loading events & areas…" /></section>
       ) : error ? (
-        <section className={styles.card}>
+        <section className={tw.card}>
           <EmptyState
             icon={<AlertTriangle size={24} />}
             title="Could not load catalog"
             message={error}
             action={
-              <button type="button" className={styles.btnPrimary} onClick={() => void load(true)}>
+              <button type="button" className={tw.btnPrimary} onClick={() => void load(true)}>
                 <RefreshCw size={15} aria-hidden="true" /> Retry
               </button>
             }
           />
         </section>
       ) : (
-        <div className={clsx(styles.eventsSplitGrid, (!showFunctions || !showHalls) && styles.eventsSingleCol)}>
+        <div className={clsx('grid grid-cols-1 gap-4', showFunctions && showHalls && 'xl:grid-cols-2')}>
           {showFunctions && (
-            <section className={clsx(styles.card, styles.eventsCard)} aria-label="Event types">
-              <header className={styles.eventsCardHead}>
-                <h2 className={styles.cardSerifTitleLg}>Event types</h2>
+            <section className={clsx(tw.card, 'flex flex-col gap-3')} aria-label="Event types">
+              <header className="flex items-center justify-between gap-3 border-b border-crm-line pb-3">
+                <h2 className={tw.cardSerifTitleLg}>Event types</h2>
                 <button
                   type="button"
-                  className={styles.btnGoldOutline}
+                  className={tw.btnGoldOutline}
                   onClick={() => setModal({ kind: 'function', itemId: 'new' })}
                 >
                   <Plus size={14} aria-hidden="true" /> Add event
@@ -289,27 +286,27 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
               </header>
 
               {functions.length === 0 ? (
-                <div className={styles.eventsEmpty}>
-                  <p>No event types added yet.</p>
-                </div>
+                <p className="py-8 text-center text-[13px] text-crm-muted">No event types added yet.</p>
               ) : (
-                <ul className={styles.eventsList}>
+                <ul className="m-0 flex list-none flex-col divide-y divide-[#f0ebe2] p-0">
                   {functions.map(fn => {
                     const isActive = String(fn.functions_status).toLowerCase() === 'active';
                     const busy = statusBusyKey === 'function-' + fn.id;
                     const count = itemImages(fn).length;
                     return (
-                      <li key={fn.id} className={styles.eventTypeRow}>
-                        <span className={styles.eventTypeGlyph}>{eventTypeIcon(fn.functions)}</span>
-                        <span className={styles.eventTypeName}>{fn.functions}</span>
-                        <span className={styles.eventTypeMeta}>
-                          <small>Status</small>
-                          <strong>{isActive ? 'Active' : 'Inactive'} · {count} {count === 1 ? 'photo' : 'photos'}</strong>
+                      <li key={fn.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-0">
+                        <span className="grid h-11 w-11 flex-none place-items-center rounded-xl border border-crm-line bg-crm-tint text-crm-gold-ink">
+                          {eventTypeIcon(fn.functions)}
                         </span>
-                        <div className={styles.eventRowActions}>
+                        <span className="min-w-0 flex-1 text-[14px] font-bold text-crm-forest-deep">{fn.functions}</span>
+                        <span className="hidden flex-col text-right sm:flex">
+                          <small className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-crm-soft">Status</small>
+                          <strong className="text-xs font-semibold text-crm-ink-soft">{isActive ? 'Active' : 'Inactive'} · {count} {count === 1 ? 'photo' : 'photos'}</strong>
+                        </span>
+                        <div className={tw.rowActions}>
                           <button
                             type="button"
-                            className={styles.eventSquareBtn}
+                            className={tw.squareBtn}
                             onClick={() => void toggleStatus('function', fn)}
                             disabled={busy || statusBusyKey !== null}
                             title={isActive ? 'Deactivate event type' : 'Activate event type'}
@@ -319,7 +316,7 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
                           </button>
                           <button
                             type="button"
-                            className={styles.eventSquareBtn}
+                            className={tw.squareBtn}
                             onClick={() => setModal({ kind: 'function', itemId: fn.id })}
                             title={'Edit ' + fn.functions}
                             aria-label={'Edit ' + fn.functions}
@@ -336,12 +333,12 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
           )}
 
           {showHalls && (
-            <section className={clsx(styles.card, styles.eventsCard)} aria-label="Venue areas">
-              <header className={styles.eventsCardHead}>
-                <h2 className={styles.cardSerifTitleLg}>Venue areas</h2>
+            <section className={clsx(tw.card, 'flex flex-col gap-3')} aria-label="Venue areas">
+              <header className="flex items-center justify-between gap-3 border-b border-crm-line pb-3">
+                <h2 className={tw.cardSerifTitleLg}>Venue areas</h2>
                 <button
                   type="button"
-                  className={styles.btnGoldOutline}
+                  className={tw.btnGoldOutline}
                   onClick={() => setModal({ kind: 'hall', itemId: 'new' })}
                 >
                   <Plus size={14} aria-hidden="true" /> Add area
@@ -349,36 +346,39 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
               </header>
 
               {halls.length === 0 ? (
-                <div className={styles.eventsEmpty}>
-                  <p>No venue areas added yet.</p>
-                </div>
+                <p className="py-8 text-center text-[13px] text-crm-muted">No venue areas added yet.</p>
               ) : (
-                <ul className={styles.eventsList}>
+                <ul className="m-0 flex list-none flex-col divide-y divide-[#f0ebe2] p-0">
                   {halls.map(hall => {
                     const isActive = String(hall.hall_status).toLowerCase() === 'active';
                     const isBooked = bookedHallIds.has(String(hall.id));
                     const busy = statusBusyKey === 'hall-' + hall.id;
                     const thumb = crmHallThumb(hall.hall, hallCover(hall, ''));
                     return (
-                      <li key={hall.id} className={styles.venueAreaRow}>
-                        <span className={styles.hallThumbChipLg}>
-                          <img src={thumb} alt="" className={styles.venueAreaThumb} />
+                      <li key={hall.id} className="flex items-center gap-3 py-3 first:pt-1 last:pb-0">
+                        <span className="grid h-11 w-[66px] flex-none place-items-center overflow-hidden rounded-xl bg-crm-bg sm:h-12 sm:w-[76px]">
+                          <img src={thumb} alt="" className="h-full w-full object-contain" />
                         </span>
-                        <span className={styles.venueAreaCopy}>
-                          <strong>{hall.hall}</strong>
-                          <small>{isActive ? 'Active on site' : 'Hidden from site'}</small>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <strong className="truncate text-[14px] font-bold text-crm-forest-deep">{hall.hall}</strong>
+                          <small className="text-[11.5px] text-crm-muted">{isActive ? 'Active on site' : 'Hidden from site'}</small>
                         </span>
-                        <span className={clsx(styles.areaStatePill, isBooked ? styles.areaStateBooked : styles.areaStateFree)}>
+                        <span
+                          className={clsx(
+                            'rounded-full px-2.5 py-0.5 text-[11px] font-bold',
+                            isBooked ? 'bg-[#f8e3dc] text-[#9c402c]' : 'bg-[#e5f1e7] text-[#225a37]',
+                          )}
+                        >
                           {isBooked ? 'Booked' : 'Free'}
                         </span>
-                        <span className={styles.venueAreaDate}>
+                        <span className="hidden items-center gap-1 whitespace-nowrap text-xs text-crm-muted sm:inline-flex">
                           <CalendarDays size={14} aria-hidden="true" />
                           <span>{formatDate(selectedDate)}</span>
                         </span>
-                        <div className={styles.eventRowActions}>
+                        <div className={tw.rowActions}>
                           <button
                             type="button"
-                            className={styles.eventSquareBtn}
+                            className={tw.squareBtn}
                             onClick={() => void toggleStatus('hall', hall)}
                             disabled={busy || statusBusyKey !== null}
                             title={isActive ? 'Deactivate area' : 'Activate area'}
@@ -388,7 +388,7 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
                           </button>
                           <button
                             type="button"
-                            className={styles.eventSquareBtn}
+                            className={tw.squareBtn}
                             onClick={() => setModal({ kind: 'hall', itemId: hall.id })}
                             title={'Edit ' + hall.hall}
                             aria-label={'Edit ' + hall.hall}
@@ -420,10 +420,6 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Create / edit dialog                                                        */
-/* -------------------------------------------------------------------------- */
 
 type EditableImage = {
   key: string;
@@ -460,6 +456,8 @@ function CatalogFormModal({
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<EditableImage | null>(null);
   const [deletingImage, setDeletingImage] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
   const blobUrls = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -501,12 +499,14 @@ function CatalogFormModal({
       .finally(() => {
         if (active) setInitialLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [kind, itemId, isEdit, config.imageKind]);
 
   const imageCount = images.length;
+
+  const reorderImages = (from: number, to: number) => {
+    setImages(prev => moveItem(prev, from, to).map((img, i) => ({ ...img, sortOrder: i + 1 })));
+  };
 
   const releaseBlob = (url: string) => {
     if (url.startsWith('blob:') && blobUrls.current.delete(url)) URL.revokeObjectURL(url);
@@ -610,11 +610,7 @@ function CatalogFormModal({
         });
       }
     }
-    const payload: CatalogPayload = {
-      name: name.trim(),
-      status,
-      images: payloadImages,
-    };
+    const payload: CatalogPayload = { name: name.trim(), status, images: payloadImages };
     setSaving(true);
     try {
       if (kind === 'hall') {
@@ -634,9 +630,7 @@ function CatalogFormModal({
     }
   };
 
-  const handleClose = () => {
-    if (!saving && !deletingImage) onClose();
-  };
+  const handleClose = () => { if (!saving && !deletingImage) onClose(); };
 
   return (
     <>
@@ -648,33 +642,33 @@ function CatalogFormModal({
         onClose={handleClose}
       >
         {initialLoading ? (
-          <div className={styles.modalBody}>
+          <div className={tw.modalBody}>
             <LoadingState variant="form" label="Loading details…" />
           </div>
         ) : loadError ? (
-          <div className={styles.modalBody}>
+          <div className={tw.modalBody}>
             <EmptyState
               icon={<AlertTriangle size={24} />}
               title="Details unavailable"
               message={loadError}
-              action={<button type="button" className={styles.btnSoft} onClick={onClose}>Close</button>}
+              action={<button type="button" className={tw.btnSoft} onClick={onClose}>Close</button>}
             />
           </div>
         ) : (
-          <form className={styles.catalogForm} onSubmit={handleSubmit} noValidate>
-            <div className={styles.modalBody}>
+          <form className={tw.catalogForm} onSubmit={handleSubmit} noValidate>
+            <div className={tw.modalBody}>
               {formError && (
-                <div className={styles.formError} role="alert">
+                <div className={tw.formError} role="alert">
                   <AlertTriangle size={17} aria-hidden="true" />
                   <span>{formError}</span>
                 </div>
               )}
 
-              <div className={styles.formGridTwo}>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>{config.nameLabel} <em>*</em></span>
+              <div className={tw.formGridTwo}>
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>{config.nameLabel} <em className="not-italic text-crm-terracotta">*</em></span>
                   <input
-                    className={clsx(styles.input, nameError && styles.inputError)}
+                    className={clsx(tw.input, nameError && tw.inputError)}
                     type="text"
                     value={name}
                     onChange={event => {
@@ -687,71 +681,118 @@ function CatalogFormModal({
                     aria-invalid={nameError ? true : undefined}
                     autoFocus={!isEdit}
                   />
-                  {nameError && <span className={styles.fieldError} role="alert">{nameError}</span>}
+                  {nameError && <span className={tw.fieldError} role="alert">{nameError}</span>}
                 </label>
 
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Visibility</span>
-                  <select
-                    className={styles.select}
-                    value={status}
-                    onChange={event => setStatus(event.target.value)}
-                    disabled={saving}
-                  >
+                <label className={tw.field}>
+                  <span className={tw.fieldLabel}>Visibility</span>
+                  <select className={tw.select} value={status} onChange={event => setStatus(event.target.value)} disabled={saving}>
                     <option value="Active">Active — visible on the website</option>
                     <option value="Inactive">Inactive — hidden from the website</option>
                   </select>
-                  <span className={styles.fieldHint}>Active {config.plural.toLowerCase()} appear on the public website and booking form.</span>
+                  <span className={tw.fieldHint}>Active {config.plural.toLowerCase()} appear on the public website and booking form.</span>
                 </label>
               </div>
 
-              <div className={styles.gallerySection}>
-                <div className={styles.galleryHead}>
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-3">
                   <div>
-                    <h3 className={styles.galleryTitle}>{config.imageLabel}</h3>
-                    <p className={styles.gallerySub}>
+                    <h3 className="m-0 text-[15px] font-bold text-crm-forest-deep">{config.imageLabel}</h3>
+                    <p className="m-0 text-xs text-crm-muted">
                       {imageCount
-                        ? imageCount + ' ' + (imageCount === 1 ? 'photo' : 'photos') + ' · saved in ascending sort order'
+                        ? imageCount + ' ' + (imageCount === 1 ? 'photo' : 'photos') + ' · drag cards or use arrows to reorder'
                         : 'No photos added yet'}
                     </p>
                   </div>
-                  <label className={styles.btnSoft}>
+                  <label className={clsx(tw.btnSoft, 'cursor-pointer')}>
                     <Upload size={16} aria-hidden="true" /> Add photos
-                    <input
-                      className={styles.srOnly}
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={handleAddFiles}
-                      disabled={saving}
-                    />
+                    <input className="sr-only" type="file" accept="image/*" multiple onChange={handleAddFiles} disabled={saving} />
                   </label>
                 </div>
 
                 {imageCount === 0 ? (
-                  <div className={styles.galleryEmpty}>
-                    <span aria-hidden="true"><ImagePlus size={24} /></span>
-                    <p>{config.imageEmpty}</p>
-                    <label className={styles.btnGhostSm}>
+                  <div className="flex flex-col items-center gap-2 rounded-[11px] border-[1.5px] border-dashed border-crm-line-strong px-4 py-6 text-center text-crm-muted">
+                    <ImagePlus size={24} aria-hidden="true" />
+                    <p className="m-0 text-[12.5px]">{config.imageEmpty}</p>
+                    <label className={clsx(tw.btnSoftSm, 'cursor-pointer')}>
                       <Upload size={14} aria-hidden="true" /> Choose photos
-                      <input
-                        className={styles.srOnly}
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        onChange={handleAddFiles}
-                        disabled={saving}
-                      />
+                      <input className="sr-only" type="file" accept="image/*" multiple onChange={handleAddFiles} disabled={saving} />
                     </label>
                   </div>
                 ) : (
-                  <div className={styles.imageGrid}>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {images.map((image, index) => (
-                      <article key={image.key} className={styles.imageCard}>
-                        <div className={styles.imagePreview}>
+                      <article
+                        key={image.key}
+                        draggable={!saving}
+                        onDragStart={event => {
+                          if ((event.target as HTMLElement).closest('input, select, button, label')) {
+                            event.preventDefault();
+                            return;
+                          }
+                          setDragIndex(index);
+                          event.dataTransfer.effectAllowed = 'move';
+                          event.dataTransfer.setData('text/plain', String(index));
+                        }}
+                        onDragOver={event => {
+                          event.preventDefault();
+                          if (dragIndex !== null && dropIndex !== index) setDropIndex(index);
+                        }}
+                        onDrop={event => {
+                          event.preventDefault();
+                          const from = dragIndex ?? Number(event.dataTransfer.getData('text/plain'));
+                          if (Number.isInteger(from)) reorderImages(from, index);
+                          setDragIndex(null);
+                          setDropIndex(null);
+                        }}
+                        onDragEnd={() => { setDragIndex(null); setDropIndex(null); }}
+                        className={clsx(
+                          'flex flex-col gap-2 rounded-[11px] border bg-crm-tint p-2.5 transition',
+                          dragIndex === index && 'opacity-50',
+                          dropIndex === index && dragIndex !== index
+                            ? 'border-crm-forest ring-2 ring-crm-forest/40'
+                            : 'border-crm-line',
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="inline-flex cursor-grab items-center gap-1 text-[11px] font-bold text-crm-muted active:cursor-grabbing"
+                            title="Drag to reorder"
+                          >
+                            <GripVertical size={14} aria-hidden="true" />
+                            <span>#{index + 1}</span>
+                            {index === 0 && (
+                              <span className="ml-1 rounded-full bg-[#e5f1e7] px-2 py-0.5 text-[10px] font-bold text-[#225a37]">Cover</span>
+                            )}
+                          </span>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              className="grid h-6 w-6 place-items-center rounded border border-crm-line-strong bg-white text-crm-ink-soft hover:bg-crm-bg disabled:opacity-35"
+                              onClick={() => reorderImages(index, index - 1)}
+                              disabled={saving || index === 0}
+                              aria-label={`Move photo ${index + 1} earlier`}
+                              title="Move earlier"
+                            >
+                              <ArrowUp size={12} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="grid h-6 w-6 place-items-center rounded border border-crm-line-strong bg-white text-crm-ink-soft hover:bg-crm-bg disabled:opacity-35"
+                              onClick={() => reorderImages(index, index + 1)}
+                              disabled={saving || index === imageCount - 1}
+                              aria-label={`Move photo ${index + 1} later`}
+                              title="Move later"
+                            >
+                              <ArrowDown size={12} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="relative aspect-[16/10] overflow-hidden rounded-lg bg-crm-bg">
                           <img
                             src={image.preview}
                             alt={'Photo ' + (index + 1) + ' preview'}
+                            className="h-full w-full object-cover"
                             onError={event => {
                               const target = event.currentTarget;
                               if (!target.dataset.fallback) {
@@ -760,14 +801,14 @@ function CatalogFormModal({
                               }
                             }}
                           />
-                          {!image.id && <span className={styles.newTag}>New</span>}
-                          {image.file && image.id !== undefined && <span className={styles.newTag}>Replaced</span>}
+                          {!image.id && <span className="absolute left-1.5 top-1.5 rounded-full bg-crm-forest px-2 py-0.5 text-[10px] font-bold text-white">New</span>}
+                          {image.file && image.id !== undefined && <span className="absolute left-1.5 top-1.5 rounded-full bg-crm-forest px-2 py-0.5 text-[10px] font-bold text-white">Replaced</span>}
                         </div>
-                        <div className={styles.imageFields}>
-                          <label className={styles.imageField}>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="flex flex-col gap-0.5 text-[11px] font-bold text-crm-muted">
                             <span>Sort order</span>
                             <input
-                              className={styles.inputSm}
+                              className={tw.inputSm}
                               type="number"
                               min={1}
                               max={999}
@@ -780,10 +821,10 @@ function CatalogFormModal({
                               aria-label={'Sort order for photo ' + (index + 1)}
                             />
                           </label>
-                          <label className={styles.imageField}>
+                          <label className="flex flex-col gap-0.5 text-[11px] font-bold text-crm-muted">
                             <span>Status</span>
                             <select
-                              className={styles.selectSm}
+                              className={tw.selectSm}
                               value={image.status}
                               onChange={event => {
                                 const nextStatus = event.target.value;
@@ -797,20 +838,14 @@ function CatalogFormModal({
                             </select>
                           </label>
                         </div>
-                        <div className={styles.imageActions}>
-                          <label className={styles.imageActionBtn}>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-[7px] border border-crm-line-strong bg-white px-2.5 py-1 text-[11.5px] font-semibold text-crm-forest-deep hover:bg-crm-bg">
                             <RefreshCw size={13} aria-hidden="true" /> Replace
-                            <input
-                              className={styles.srOnly}
-                              type="file"
-                              accept="image/*"
-                              onChange={event => handleReplaceFile(image.key, event)}
-                              disabled={saving}
-                            />
+                            <input className="sr-only" type="file" accept="image/*" onChange={event => handleReplaceFile(image.key, event)} disabled={saving} />
                           </label>
                           <button
                             type="button"
-                            className={clsx(styles.imageActionBtn, styles.imageRemoveBtn)}
+                            className="inline-flex items-center gap-1 rounded-[7px] border border-[#e9cbc2] bg-[#fdf2ee] px-2.5 py-1 text-[11.5px] font-semibold text-crm-danger hover:bg-[#fae4dd]"
                             onClick={() => handleRemove(image)}
                             disabled={saving}
                           >
@@ -824,15 +859,15 @@ function CatalogFormModal({
               </div>
             </div>
 
-            <div className={styles.modalFooter}>
-              <p className={styles.modalFootNote}>
+            <div className={tw.modalFooter}>
+              <p className={tw.modalFootNote}>
                 {isEdit ? 'Existing photos are kept unless you remove or replace them.' : 'You can add or change photos any time.'}
               </p>
-              <div className={styles.modalFootActions}>
-                <button type="button" className={styles.btnGhost} onClick={handleClose} disabled={saving || deletingImage}>
+              <div className={tw.modalFootActions}>
+                <button type="button" className={tw.btnGhost} onClick={handleClose} disabled={saving || deletingImage}>
                   Cancel
                 </button>
-                <button type="submit" className={styles.btnPrimary} disabled={saving || deletingImage}>
+                <button type="submit" className={tw.btnPrimary} disabled={saving || deletingImage}>
                   {saving && <Spinner size={16} />}
                   {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create ' + config.singular.toLowerCase()}
                 </button>

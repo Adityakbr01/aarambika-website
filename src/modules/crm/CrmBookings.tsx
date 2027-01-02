@@ -9,9 +9,11 @@ import clsx from 'clsx';
 import {
   AlertTriangle,
   CalendarDays,
+  Check,
   ChevronRight,
   Clock3,
   Heart,
+  IndianRupee,
   Layers,
   Plus,
   RefreshCw,
@@ -62,11 +64,20 @@ import {
   Modal,
   Pagination,
   Spinner,
+  tw,
   useToast,
+  type Tone,
 } from './crmUi';
-import styles from './Crm.module.css';
 
 const PAGE_SIZE = 8;
+
+const STATUS_PILL_TONES: Record<Tone, string> = {
+  success: 'bg-crm-booked text-white',
+  warning: 'bg-[#f3dfa0] text-[#5c4310]',
+  danger: 'bg-crm-terracotta text-white',
+  info: 'bg-crm-finish text-white',
+  neutral: 'bg-[#e4ded1] text-[#46433b]',
+};
 
 export type BookingPrefill = {
   fromDate?: string;
@@ -96,10 +107,6 @@ function emptyTime(): EditableTime {
     to: '',
   };
 }
-
-/* -------------------------------------------------------------------------- */
-/* Bookings page                                                               */
-/* -------------------------------------------------------------------------- */
 
 function occasionGoldIcon(label: string) {
   if (/engagement|anniversary|haldi|mehendi/i.test(label)) return <Heart size={18} strokeWidth={1.6} aria-hidden="true" />;
@@ -146,11 +153,8 @@ export default function CrmBookings({
       getHallsPage({ perPage: 100 }),
     ]);
 
-    if (bookingRes.status === 'fulfilled') {
-      setBookings(bookingRes.value);
-    } else {
-      setError(errorMessage(bookingRes.reason, 'We could not load bookings right now.'));
-    }
+    if (bookingRes.status === 'fulfilled') setBookings(bookingRes.value);
+    else setError(errorMessage(bookingRes.reason, 'We could not load bookings right now.'));
     if (activeFnRes.status === 'fulfilled') setActiveFunctions(activeFnRes.value);
     if (activeHallRes.status === 'fulfilled') setActiveHalls(activeHallRes.value);
     if (fnPageRes.status === 'fulfilled') setFunctions(fnPageRes.value.items);
@@ -256,17 +260,19 @@ export default function CrmBookings({
     void load(true, false);
   };
 
+  const filterChip = 'inline-flex h-[38px] items-center gap-1.5 rounded-[10px] border border-crm-line-strong bg-crm-surface px-3 text-crm-ink-soft';
+
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeaderRow}>
+    <div className={tw.page}>
+      <header className={tw.pageHeaderRow}>
         <div>
-          <h1 className={styles.pageHeading}>Bookings</h1>
-          <p className={styles.pageSubheading}>Search, filter and manage guest reservations.</p>
+          <h1 className={tw.pageHeading}>Bookings</h1>
+          <p className={tw.pageSubheading}>Search, filter and manage guest reservations.</p>
         </div>
-        <div className={styles.pageHeaderControls}>
+        <div className={tw.pageHeaderControls}>
           <button
             type="button"
-            className={styles.btnSoftSm}
+            className={tw.btnSoftSm}
             onClick={() => void load(true, false)}
             disabled={refreshing || loading}
           >
@@ -277,20 +283,20 @@ export default function CrmBookings({
       </header>
 
       {auxError && (
-        <div className={styles.noticeWarning} role="status">
+        <div className={tw.noticeWarning} role="status">
           <AlertTriangle size={17} aria-hidden="true" />
           <span>Some hall or function options could not be loaded. Refresh before editing a booking.</span>
-          <button type="button" className={styles.noticeAction} onClick={() => void load(true, false)} disabled={refreshing}>
+          <button type="button" className="ml-auto rounded-full border border-current px-2.5 py-0.5 text-[11.5px] font-bold" onClick={() => void load(true, false)} disabled={refreshing}>
             Retry
           </button>
         </div>
       )}
 
-      <section className={styles.bookingFilterBar} aria-label="Filter bookings">
-        <div className={styles.filterSearch}>
-          <Search size={16} className={styles.searchIcon} aria-hidden="true" />
+      <section className={tw.filterBar} aria-label="Filter bookings">
+        <div className={tw.searchWrap}>
+          <Search size={16} className={tw.searchIcon} aria-hidden="true" />
           <input
-            className={styles.searchInput}
+            className={tw.searchInput}
             type="search"
             value={search}
             onChange={event => setSearch(event.target.value)}
@@ -298,15 +304,16 @@ export default function CrmBookings({
             aria-label="Search bookings"
           />
           {search && (
-            <button type="button" className={styles.searchClear} onClick={() => setSearch('')} aria-label="Clear search">
+            <button type="button" className={tw.searchClear} onClick={() => setSearch('')} aria-label="Clear search">
               <X size={15} />
             </button>
           )}
         </div>
 
-        <label className={styles.filterChipSelect}>
+        <label className={filterChip}>
           <CalendarDays size={15} aria-hidden="true" />
           <select
+            className="cursor-pointer bg-transparent font-crm-sans text-[12.5px] font-semibold text-crm-ink focus:outline-none"
             value={monthFilter}
             onChange={event => setMonthFilter(event.target.value)}
             aria-label="Filter by month"
@@ -316,9 +323,10 @@ export default function CrmBookings({
           </select>
         </label>
 
-        <label className={styles.filterChipSelect}>
+        <label className={filterChip}>
           <Layers size={15} aria-hidden="true" />
           <select
+            className="cursor-pointer bg-transparent font-crm-sans text-[12.5px] font-semibold text-crm-ink focus:outline-none"
             value={areaFilter}
             onChange={event => setAreaFilter(event.target.value)}
             aria-label="Filter by venue area"
@@ -328,9 +336,10 @@ export default function CrmBookings({
           </select>
         </label>
 
-        <label className={styles.filterChipSelect}>
+        <label className={filterChip}>
           <Tag size={15} aria-hidden="true" />
           <select
+            className="cursor-pointer bg-transparent font-crm-sans text-[12.5px] font-semibold text-crm-ink focus:outline-none"
             value={statusFilter}
             onChange={event => setStatusFilter(event.target.value)}
             aria-label="Filter by status"
@@ -341,13 +350,13 @@ export default function CrmBookings({
         </label>
 
         {hasFilters && (
-          <button type="button" className={styles.btnGhostSm} onClick={clearFilters}>
+          <button type="button" className={tw.btnSoftSm} onClick={clearFilters}>
             <X size={14} aria-hidden="true" /> Clear
           </button>
         )}
       </section>
 
-      <section className={clsx(styles.card, styles.bookingsLuxuryCard)}>
+      <section className={tw.tableCard}>
         {loading ? (
           <LoadingState label="Loading bookings…" />
         ) : error && bookings.length === 0 ? (
@@ -356,7 +365,7 @@ export default function CrmBookings({
             title="Could not load bookings"
             message={error}
             action={
-              <button type="button" className={styles.btnPrimary} onClick={() => void load(true, true)}>
+              <button type="button" className={tw.btnPrimary} onClick={() => void load(true, true)}>
                 <RefreshCw size={16} aria-hidden="true" /> Try again
               </button>
             }
@@ -367,7 +376,7 @@ export default function CrmBookings({
             title="No bookings yet"
             message="When a guest reserves a date, their booking will appear here. Use New booking to add one."
             action={
-              <button type="button" className={styles.btnPrimary} onClick={onNewBooking}>
+              <button type="button" className={tw.btnPrimary} onClick={onNewBooking}>
                 New booking
               </button>
             }
@@ -378,23 +387,23 @@ export default function CrmBookings({
             title="No bookings match these filters"
             message="Try a different name, month, area or status — or clear filters to view every booking."
             action={
-              <button type="button" className={styles.btnSoft} onClick={clearFilters}>
+              <button type="button" className={tw.btnSoft} onClick={clearFilters}>
                 Clear filters
               </button>
             }
           />
         ) : (
-          <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Bookings list">
-            <table className={clsx(styles.table, styles.bookingsLuxuryTable)}>
+          <div className={tw.tableWrap} tabIndex={0} role="region" aria-label="Bookings list">
+            <table className={clsx(tw.table, 'crm-stack-table')}>
               <thead>
                 <tr>
-                  <th>Customer</th>
-                  <th>Occasion</th>
-                  <th>Event date</th>
-                  <th>Venue areas</th>
-                  <th className={styles.thRight}>Amount</th>
-                  <th>Status</th>
-                  <th aria-label="Open details" />
+                  <th className={tw.th}>Customer</th>
+                  <th className={tw.th}>Occasion</th>
+                  <th className={tw.th}>Event date</th>
+                  <th className={tw.th}>Venue areas</th>
+                  <th className={clsx(tw.th, tw.thRight)}>Amount</th>
+                  <th className={tw.th}>Status</th>
+                  <th className={tw.th} aria-label="Open details" />
                 </tr>
               </thead>
               <tbody>
@@ -409,50 +418,50 @@ export default function CrmBookings({
                   return (
                     <tr
                       key={booking.id}
-                      className={styles.bookingClickableRow}
+                      className="cursor-pointer transition hover:bg-[#fbf8f1] last:[&>td]:border-b-0"
                       onClick={() => navigate(`/crm/bookings/${booking.id}`)}
                     >
-                      <td data-label="Customer">
-                        <div className={styles.luxCustomer}>
-                          <span className={styles.personAvatar} aria-hidden="true">{initials(booking.booking_full_name || 'G')}</span>
-                          <span>
-                            <strong>{booking.booking_full_name || 'Unnamed guest'}</strong>
-                            <small>{booking.booking_mobile_no || 'No mobile'}</small>
+                      <td data-label="Customer" className={tw.td}>
+                        <div className="flex items-center gap-2.5">
+                          <span className={tw.avatarSm} aria-hidden="true">{initials(booking.booking_full_name || 'G')}</span>
+                          <span className="text-left">
+                            <strong className="block text-[13.5px] font-bold text-crm-forest-deep">{booking.booking_full_name || 'Unnamed guest'}</strong>
+                            <small className="block text-[11.5px] text-crm-muted">{booking.booking_mobile_no || 'No mobile'}</small>
                           </span>
                         </div>
                       </td>
-                      <td data-label="Occasion">
-                        <div className={styles.luxOccasion}>
-                          <span className={styles.goldLineIcon}>{occasionGoldIcon(fnLabel)}</span>
+                      <td data-label="Occasion" className={tw.td}>
+                        <div className="inline-flex items-center gap-2">
+                          <span className="text-crm-gold-ink">{occasionGoldIcon(fnLabel)}</span>
                           <span>{fnLabel}</span>
                         </div>
                       </td>
-                      <td data-label="Event date">
-                        <div className={styles.luxDate}>
-                          <CalendarDays size={14} strokeWidth={1.6} aria-hidden="true" />
+                      <td data-label="Event date" className={tw.td}>
+                        <div className="inline-flex items-center gap-2 whitespace-nowrap font-semibold text-crm-ink">
+                          <CalendarDays size={14} strokeWidth={1.6} className="flex-none text-crm-gold-ink" aria-hidden="true" />
                           <span>{formatDateRange(booking.booking_from_date, booking.booking_to_date)}</span>
                         </div>
                         {booking.times.length > 0 && (
-                          <small className={styles.luxTimeHint}>
+                          <small className="block text-[11.5px] text-crm-muted">
                             {booking.times.map(t => timeLabel(t.booking_from_time) + '–' + timeLabel(t.booking_to_time)).join(', ')}
                           </small>
                         )}
                       </td>
-                      <td data-label="Venue areas">
-                        <div className={styles.luxAreas}>
-                          <span className={styles.hallThumbChip}>
-                            <img src={thumb} alt="" className={styles.luxAreaThumb} />
+                      <td data-label="Venue areas" className={tw.td}>
+                        <div className="inline-flex items-center gap-2.5">
+                          <span className="grid h-9 w-[52px] flex-none place-items-center overflow-hidden rounded-lg bg-crm-bg">
+                            <img src={thumb} alt="" className="h-full w-full object-contain" />
                           </span>
-                          <span>{hallNamesList.length ? hallNamesList.join(' + ') : 'Not assigned'}</span>
+                          <span className="font-semibold text-crm-forest-deep">{hallNamesList.length ? hallNamesList.join(' + ') : 'Not assigned'}</span>
                         </div>
                       </td>
-                      <td data-label="Amount" className={clsx(styles.thRight, styles.cellAmount)}>
+                      <td data-label="Amount" className={clsx(tw.td, tw.thRight, 'whitespace-nowrap font-bold text-crm-forest-deep tabular-nums')}>
                         {formatMoney(booking.booking_amount)}
                       </td>
-                      <td data-label="Status" onClick={event => event.stopPropagation()}>
-                        <div className={styles.statusCell}>
+                      <td data-label="Status" className={tw.td} onClick={event => event.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1.5">
                           <select
-                            className={clsx(styles.statusSelect, styles['status_' + tone])}
+                            className={clsx('crm-status-select h-[30px] cursor-pointer rounded-full pl-3 font-crm-sans text-[11.5px] font-bold', STATUS_PILL_TONES[tone])}
                             value={currentStatus}
                             onChange={event => void handleStatusChange(booking, event.target.value)}
                             disabled={busy || statusBusyId !== null}
@@ -463,10 +472,10 @@ export default function CrmBookings({
                           {busy && <Spinner size={14} />}
                         </div>
                       </td>
-                      <td className={styles.thRight}>
+                      <td className={clsx(tw.td, tw.thRight)}>
                         <button
                           type="button"
-                          className={styles.rowChevronBtn}
+                          className="inline-grid h-7 w-7 place-items-center rounded-lg border border-crm-line bg-crm-surface text-crm-ink-soft hover:border-crm-gold-line hover:bg-crm-bg hover:text-crm-forest-deep"
                           onClick={event => {
                             event.stopPropagation();
                             navigate(`/crm/bookings/${booking.id}`);
@@ -486,16 +495,14 @@ export default function CrmBookings({
       </section>
 
       {filtered.length > 0 && (
-        <div className={styles.luxPaginationWrap}>
-          <Pagination
-            page={safePage}
-            lastPage={lastPage}
-            total={filtered.length}
-            from={filtered.length ? (safePage - 1) * PAGE_SIZE + 1 : null}
-            to={Math.min(safePage * PAGE_SIZE, filtered.length)}
-            onChange={nextPage => setPage(nextPage)}
-          />
-        </div>
+        <Pagination
+          page={safePage}
+          lastPage={lastPage}
+          total={filtered.length}
+          from={filtered.length ? (safePage - 1) * PAGE_SIZE + 1 : null}
+          to={Math.min(safePage * PAGE_SIZE, filtered.length)}
+          onChange={nextPage => setPage(nextPage)}
+        />
       )}
 
       {modal && (
@@ -590,9 +597,7 @@ export function BookingFormModal({
       .finally(() => {
         if (active) setInitialLoading(false);
       });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [bookingId, isEdit]);
 
   const clearFieldError = (key: string) => {
@@ -608,10 +613,7 @@ export function BookingFormModal({
     setHallIds(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
   };
 
-  const addTimeRow = () => {
-    setTimes(prev => [...prev, emptyTime()]);
-  };
-
+  const addTimeRow = () => setTimes(prev => [...prev, emptyTime()]);
   const updateTimeRow = (key: string, patch: Partial<Pick<EditableTime, 'from' | 'to'>>) => {
     setTimes(prev => prev.map(time => time.key === key ? { ...time, ...patch } : time));
     clearFieldError('time:' + key);
@@ -730,9 +732,7 @@ export function BookingFormModal({
   const hallLabelFor = (id: string) => allHalls.find(item => String(item.id) === id)?.hall || 'Hall #' + id;
 
   const busy = saving || deletingTime;
-  const handleClose = () => {
-    if (!busy) onClose();
-  };
+  const handleClose = () => { if (!busy) onClose(); };
 
   return (
     <>
@@ -744,38 +744,38 @@ export function BookingFormModal({
         onClose={handleClose}
       >
         {initialLoading ? (
-          <div className={styles.modalBody}>
+          <div className={tw.modalBody}>
             <LoadingState variant="form" label="Loading booking…" />
           </div>
         ) : loadError ? (
-          <div className={styles.modalBody}>
+          <div className={tw.modalBody}>
             <EmptyState
               icon={<AlertTriangle size={24} />}
               title="Booking unavailable"
               message={loadError}
-              action={<button type="button" className={styles.btnSoft} onClick={onClose}>Close</button>}
+              action={<button type="button" className={tw.btnSoft} onClick={onClose}>Close</button>}
             />
           </div>
         ) : (
-          <form className={styles.bookingForm} onSubmit={handleSubmit} noValidate>
-            <div className={styles.modalBody}>
+          <form className={tw.catalogForm} onSubmit={handleSubmit} noValidate>
+            <div className={tw.modalBody}>
               {formError && (
-                <div className={styles.formError} role="alert">
+                <div className={tw.formError} role="alert">
                   <AlertTriangle size={17} aria-hidden="true" />
                   <span>{formError}</span>
                 </div>
               )}
 
-              <section className={styles.formSection}>
-                <div className={styles.formSectionHead}>
-                  <h3 className={styles.formSectionTitle}>Guest details</h3>
-                  <p className={styles.formSectionSub}>Who is celebrating with us?</p>
+              <section className={tw.formSection}>
+                <div className="flex flex-col gap-0.5">
+                  <h3 className="m-0 text-[14.5px] font-bold text-crm-forest-deep">Guest details</h3>
+                  <p className="m-0 text-xs text-crm-muted">Who is celebrating with us?</p>
                 </div>
-                <div className={styles.formGridTwo}>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Full name <em>*</em></span>
+                <div className={tw.formGridTwo}>
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>Full name <em className="not-italic text-crm-terracotta">*</em></span>
                     <input
-                      className={clsx(styles.input, fieldErrors.booking_full_name && styles.inputError)}
+                      className={clsx(tw.input, fieldErrors.booking_full_name && tw.inputError)}
                       type="text"
                       value={fullName}
                       onChange={event => { setFullName(event.target.value); clearFieldError('booking_full_name'); }}
@@ -784,13 +784,13 @@ export function BookingFormModal({
                       disabled={busy}
                       aria-invalid={fieldErrors.booking_full_name ? true : undefined}
                     />
-                    {fieldErrors.booking_full_name && <span className={styles.fieldError}>{fieldErrors.booking_full_name}</span>}
+                    {fieldErrors.booking_full_name && <span className={tw.fieldError}>{fieldErrors.booking_full_name}</span>}
                   </label>
 
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Mobile number <em>*</em></span>
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>Mobile number <em className="not-italic text-crm-terracotta">*</em></span>
                     <input
-                      className={clsx(styles.input, fieldErrors.booking_mobile_no && styles.inputError)}
+                      className={clsx(tw.input, fieldErrors.booking_mobile_no && tw.inputError)}
                       type="tel"
                       value={mobile}
                       onChange={event => { setMobile(event.target.value); clearFieldError('booking_mobile_no'); }}
@@ -799,13 +799,13 @@ export function BookingFormModal({
                       disabled={busy}
                       aria-invalid={fieldErrors.booking_mobile_no ? true : undefined}
                     />
-                    {fieldErrors.booking_mobile_no && <span className={styles.fieldError}>{fieldErrors.booking_mobile_no}</span>}
+                    {fieldErrors.booking_mobile_no && <span className={tw.fieldError}>{fieldErrors.booking_mobile_no}</span>}
                   </label>
 
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Email address <small>Optional</small></span>
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>Email address <small className="font-medium text-crm-soft">Optional</small></span>
                     <input
-                      className={clsx(styles.input, fieldErrors.booking_email_id && styles.inputError)}
+                      className={clsx(tw.input, fieldErrors.booking_email_id && tw.inputError)}
                       type="email"
                       value={email}
                       onChange={event => { setEmail(event.target.value); clearFieldError('booking_email_id'); }}
@@ -814,13 +814,13 @@ export function BookingFormModal({
                       disabled={busy}
                       aria-invalid={fieldErrors.booking_email_id ? true : undefined}
                     />
-                    {fieldErrors.booking_email_id && <span className={styles.fieldError}>{fieldErrors.booking_email_id}</span>}
+                    {fieldErrors.booking_email_id && <span className={tw.fieldError}>{fieldErrors.booking_email_id}</span>}
                   </label>
 
-                  <label className={clsx(styles.field, styles.fieldFull)}>
-                    <span className={styles.fieldLabel}>Address <small>Optional</small></span>
+                  <label className={clsx(tw.field, tw.fieldFull)}>
+                    <span className={tw.fieldLabel}>Address <small className="font-medium text-crm-soft">Optional</small></span>
                     <textarea
-                      className={clsx(styles.textarea, fieldErrors.booking_address && styles.inputError)}
+                      className={clsx(tw.textarea, fieldErrors.booking_address && tw.inputError)}
                       rows={2}
                       value={address}
                       onChange={event => { setAddress(event.target.value); clearFieldError('booking_address'); }}
@@ -828,34 +828,34 @@ export function BookingFormModal({
                       disabled={busy}
                       aria-invalid={fieldErrors.booking_address ? true : undefined}
                     />
-                    {fieldErrors.booking_address && <span className={styles.fieldError}>{fieldErrors.booking_address}</span>}
+                    {fieldErrors.booking_address && <span className={tw.fieldError}>{fieldErrors.booking_address}</span>}
                   </label>
                 </div>
               </section>
 
-              <section className={styles.formSection}>
-                <div className={styles.formSectionHead}>
-                  <h3 className={styles.formSectionTitle}>Event &amp; payment</h3>
-                  <p className={styles.formSectionSub}>Dates, occasion, spaces and the agreed amount.</p>
+              <section className={tw.formSection}>
+                <div className="flex flex-col gap-0.5">
+                  <h3 className="m-0 text-[14.5px] font-bold text-crm-forest-deep">Event &amp; payment</h3>
+                  <p className="m-0 text-xs text-crm-muted">Dates, occasion, spaces and the agreed amount.</p>
                 </div>
-                <div className={styles.formGridTwo}>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>From date <em>*</em></span>
+                <div className={tw.formGridTwo}>
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>From date <em className="not-italic text-crm-terracotta">*</em></span>
                     <input
-                      className={clsx(styles.input, fieldErrors.booking_from_date && styles.inputError)}
+                      className={clsx(tw.input, fieldErrors.booking_from_date && tw.inputError)}
                       type="date"
                       value={fromDate}
                       onChange={event => { setFromDate(event.target.value); clearFieldError('booking_from_date'); clearFieldError('booking_to_date'); }}
                       disabled={busy}
                       aria-invalid={fieldErrors.booking_from_date ? true : undefined}
                     />
-                    {fieldErrors.booking_from_date && <span className={styles.fieldError}>{fieldErrors.booking_from_date}</span>}
+                    {fieldErrors.booking_from_date && <span className={tw.fieldError}>{fieldErrors.booking_from_date}</span>}
                   </label>
 
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>To date <small>Optional</small></span>
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>To date <small className="font-medium text-crm-soft">Optional</small></span>
                     <input
-                      className={clsx(styles.input, fieldErrors.booking_to_date && styles.inputError)}
+                      className={clsx(tw.input, fieldErrors.booking_to_date && tw.inputError)}
                       type="date"
                       value={toDate}
                       min={fromDate || undefined}
@@ -864,14 +864,14 @@ export function BookingFormModal({
                       aria-invalid={fieldErrors.booking_to_date ? true : undefined}
                     />
                     {fieldErrors.booking_to_date
-                      ? <span className={styles.fieldError}>{fieldErrors.booking_to_date}</span>
-                      : <span className={styles.fieldHint}>Leave blank for a single-day event.</span>}
+                      ? <span className={tw.fieldError}>{fieldErrors.booking_to_date}</span>
+                      : <span className={tw.fieldHint}>Leave blank for a single-day event.</span>}
                   </label>
 
-                  <label className={clsx(styles.field, styles.fieldFull)}>
-                    <span className={styles.fieldLabel}>Function <em>*</em></span>
+                  <label className={clsx(tw.field, tw.fieldFull)}>
+                    <span className={tw.fieldLabel}>Function <em className="not-italic text-crm-terracotta">*</em></span>
                     <select
-                      className={clsx(styles.select, fieldErrors.booking_function_id && styles.inputError)}
+                      className={clsx(tw.select, fieldErrors.booking_function_id && tw.inputError)}
                       value={functionId}
                       onChange={event => { setFunctionId(event.target.value); clearFieldError('booking_function_id'); }}
                       disabled={busy || activeFunctions.length === 0}
@@ -883,15 +883,15 @@ export function BookingFormModal({
                       )}
                       {activeFunctions.map(item => <option key={item.id} value={String(item.id)}>{item.functions}</option>)}
                     </select>
-                    {fieldErrors.booking_function_id && <span className={styles.fieldError}>{fieldErrors.booking_function_id}</span>}
+                    {fieldErrors.booking_function_id && <span className={tw.fieldError}>{fieldErrors.booking_function_id}</span>}
                   </label>
 
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Booking amount <em>*</em></span>
-                    <span className={styles.moneyInput}>
-                      <span aria-hidden="true">₹</span>
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>Booking amount <em className="not-italic text-crm-terracotta">*</em></span>
+                    <span className="relative block">
+                      <IndianRupee size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-crm-muted" aria-hidden="true" />
                       <input
-                        className={clsx(styles.input, fieldErrors.booking_amount && styles.inputError)}
+                        className={clsx(tw.input, 'pl-8', fieldErrors.booking_amount && tw.inputError)}
                         type="number"
                         min={0}
                         step={1}
@@ -903,31 +903,26 @@ export function BookingFormModal({
                         aria-invalid={fieldErrors.booking_amount ? true : undefined}
                       />
                     </span>
-                    {fieldErrors.booking_amount && <span className={styles.fieldError}>{fieldErrors.booking_amount}</span>}
+                    {fieldErrors.booking_amount && <span className={tw.fieldError}>{fieldErrors.booking_amount}</span>}
                   </label>
 
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Booking status</span>
-                    <select
-                      className={styles.select}
-                      value={status}
-                      onChange={event => setStatus(event.target.value)}
-                      disabled={busy}
-                    >
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>Booking status</span>
+                    <select className={tw.select} value={status} onChange={event => setStatus(event.target.value)} disabled={busy}>
                       {BOOKING_STATUSES.map(option => <option key={option} value={option}>{option}</option>)}
                     </select>
                   </label>
                 </div>
 
-                <div className={styles.hallPicker}>
-                  <div className={styles.hallPickerHead}>
-                    <span className={styles.fieldLabel}>Halls <small>Select one or more active spaces</small></span>
-                    {hallIds.length > 0 && <span className={styles.hallPickerCount}>{hallIds.length} selected</span>}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className={tw.fieldLabel}>Halls <small className="font-medium text-crm-soft">Select one or more active spaces</small></span>
+                    {hallIds.length > 0 && <span className="text-[11.5px] font-bold text-crm-gold-ink">{hallIds.length} selected</span>}
                   </div>
                   {activeHalls.length === 0 && missingHallIds.length === 0 ? (
-                    <p className={styles.fieldHint}>No active halls are available right now.</p>
+                    <p className={tw.fieldHint}>No active halls are available right now.</p>
                   ) : (
-                    <div className={styles.hallPickerGrid} role="group" aria-label="Select halls">
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Select halls">
                       {activeHalls.map(hall => {
                         const id = String(hall.id);
                         const selected = hallIds.includes(id);
@@ -935,12 +930,17 @@ export function BookingFormModal({
                           <button
                             key={id}
                             type="button"
-                            className={clsx(styles.hallOption, selected && styles.hallOptionSelected)}
+                            className={clsx(
+                              'inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border px-3 text-[12.5px] font-semibold transition',
+                              selected ? 'border-crm-forest bg-crm-forest text-white' : 'border-crm-line-strong bg-crm-bg text-crm-ink hover:bg-[#eee6d4]',
+                            )}
                             onClick={() => toggleHall(id)}
                             aria-pressed={selected}
                             disabled={busy}
                           >
-                            <span className={styles.hallOptionCheck} aria-hidden="true">{selected ? '✓' : ''}</span>
+                            <span className="grid h-[15px] w-[15px] place-items-center rounded border border-current" aria-hidden="true">
+                              {selected && <Check size={11} strokeWidth={2.8} />}
+                            </span>
                             <span>{hall.hall}</span>
                           </button>
                         );
@@ -951,60 +951,65 @@ export function BookingFormModal({
                           <button
                             key={'inactive-' + id}
                             type="button"
-                            className={clsx(styles.hallOption, styles.hallOptionInactive, selected && styles.hallOptionSelected)}
+                            className={clsx(
+                              'inline-flex h-[34px] items-center gap-1.5 rounded-[9px] border border-dashed px-3 text-[12.5px] font-semibold transition',
+                              selected ? 'border-crm-forest bg-crm-forest text-white' : 'border-crm-line-strong bg-crm-bg text-crm-ink',
+                            )}
                             onClick={() => toggleHall(id)}
                             aria-pressed={selected}
                             disabled={busy}
                           >
-                            <span className={styles.hallOptionCheck} aria-hidden="true">{selected ? '✓' : ''}</span>
+                            <span className="grid h-[15px] w-[15px] place-items-center rounded border border-current" aria-hidden="true">
+                              {selected && <Check size={11} strokeWidth={2.8} />}
+                            </span>
                             <span>{hallLabelFor(id)} <small>(inactive)</small></span>
                           </button>
                         );
                       })}
                     </div>
                   )}
-                  {fieldErrors.booking_hall_ids && <span className={styles.fieldError}>{fieldErrors.booking_hall_ids}</span>}
+                  {fieldErrors.booking_hall_ids && <span className={tw.fieldError}>{fieldErrors.booking_hall_ids}</span>}
                 </div>
               </section>
 
-              <section className={styles.formSection}>
-                <div className={styles.formSectionHeadRow}>
-                  <div className={styles.formSectionHead}>
-                    <h3 className={styles.formSectionTitle}>Time slots <small>Optional</small></h3>
-                    <p className={styles.formSectionSub}>Add one or more time ranges for the event day.</p>
+              <section className={tw.formSection}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col gap-0.5">
+                    <h3 className="m-0 text-[14.5px] font-bold text-crm-forest-deep">Time slots <small className="text-[11px] font-medium text-crm-muted">Optional</small></h3>
+                    <p className="m-0 text-xs text-crm-muted">Add one or more time ranges for the event day.</p>
                   </div>
-                  <button type="button" className={styles.btnSoftSm} onClick={addTimeRow} disabled={busy}>
+                  <button type="button" className={tw.btnSoftSm} onClick={addTimeRow} disabled={busy}>
                     <Plus size={14} aria-hidden="true" /> Add time slot
                   </button>
                 </div>
 
                 {times.length === 0 ? (
-                  <div className={styles.timeEmpty}>
+                  <div className="flex items-center gap-2 rounded-[9px] border border-dashed border-crm-line-strong px-3.5 py-2.5 text-[12.5px] text-crm-muted">
                     <Clock3 size={17} aria-hidden="true" />
-                    <p>No time slots added yet. You can add them now or later.</p>
+                    <p className="m-0">No time slots added yet. You can add them now or later.</p>
                   </div>
                 ) : (
-                  <div className={styles.timeRows}>
+                  <div className="flex flex-col gap-2">
                     {times.map((time, index) => {
                       const error = fieldErrors['time:' + time.key];
                       return (
-                        <div key={time.key} className={styles.timeRowBlock}>
-                          <div className={styles.timeRow}>
-                            <label className={styles.field}>
-                              <span className={styles.fieldLabel}>From <small>Slot {index + 1}</small></span>
+                        <div key={time.key} className="flex flex-col gap-1">
+                          <div className="grid grid-cols-2 items-end gap-2 rounded-[9px] border border-crm-line bg-crm-tint p-2.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto]">
+                            <label className={tw.field}>
+                              <span className={tw.fieldLabel}>From <small className="font-medium text-crm-soft">Slot {index + 1}</small></span>
                               <input
-                                className={clsx(styles.input, error && styles.inputError)}
+                                className={clsx(tw.input, error && tw.inputError)}
                                 type="time"
                                 value={time.from}
                                 onChange={event => updateTimeRow(time.key, { from: event.target.value })}
                                 disabled={busy}
                               />
                             </label>
-                            <span className={styles.timeDash} aria-hidden="true">to</span>
-                            <label className={styles.field}>
-                              <span className={styles.fieldLabel}>To</span>
+                            <span className="hidden pb-2.5 text-xs font-semibold text-crm-muted sm:inline" aria-hidden="true">to</span>
+                            <label className={tw.field}>
+                              <span className={tw.fieldLabel}>To</span>
                               <input
-                                className={clsx(styles.input, error && styles.inputError)}
+                                className={clsx(tw.input, error && tw.inputError)}
                                 type="time"
                                 value={time.to}
                                 onChange={event => updateTimeRow(time.key, { to: event.target.value })}
@@ -1013,7 +1018,7 @@ export function BookingFormModal({
                             </label>
                             <button
                               type="button"
-                              className={styles.timeRemove}
+                              className="col-span-2 grid h-9 w-full place-items-center rounded-lg border border-[#e7cdc5] bg-[#fdf2ee] text-crm-danger hover:bg-[#fae4dd] sm:col-span-1 sm:h-10 sm:w-[38px]"
                               onClick={() => removeTimeRow(time)}
                               disabled={busy}
                               aria-label={'Remove time slot ' + (index + 1)}
@@ -1022,25 +1027,25 @@ export function BookingFormModal({
                               <Trash2 size={16} />
                             </button>
                           </div>
-                          {error && <span className={styles.fieldError}>{error}</span>}
+                          {error && <span className={tw.fieldError}>{error}</span>}
                         </div>
                       );
                     })}
                   </div>
                 )}
-                {fieldErrors.booking_times && <span className={styles.fieldError}>{fieldErrors.booking_times}</span>}
+                {fieldErrors.booking_times && <span className={tw.fieldError}>{fieldErrors.booking_times}</span>}
               </section>
             </div>
 
-            <div className={styles.modalFooter}>
-              <p className={styles.modalFootNote}>
+            <div className={tw.modalFooter}>
+              <p className={tw.modalFootNote}>
                 {isEdit ? 'Changes are applied to this booking only.' : 'You can edit these details any time after saving.'}
               </p>
-              <div className={styles.modalFootActions}>
-                <button type="button" className={styles.btnGhost} onClick={handleClose} disabled={busy}>
+              <div className={tw.modalFootActions}>
+                <button type="button" className={tw.btnGhost} onClick={handleClose} disabled={busy}>
                   Cancel
                 </button>
-                <button type="submit" className={styles.btnPrimary} disabled={busy}>
+                <button type="submit" className={tw.btnPrimary} disabled={busy}>
                   {saving && <Spinner size={16} />}
                   {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create booking'}
                 </button>

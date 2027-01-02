@@ -1,6 +1,47 @@
 @import 'tailwindcss';
 
 /* ==========================================================================
+   CRM Design Tokens (Tailwind v4 @theme, scoped by crm-* prefix)
+   ========================================================================== */
+
+@theme {
+  --color-crm-bg: #f6f4ef;
+  --color-crm-bg-soft: #efebe3;
+  --color-crm-sidebar: #0e2b1e;
+  --color-crm-surface: #ffffff;
+  --color-crm-tint: #f8f5ef;
+  --color-crm-ink: #13251c;
+  --color-crm-ink-soft: #43544b;
+  --color-crm-muted: #6b726c;
+  --color-crm-soft: #8a918b;
+  --color-crm-line: #e7e1d6;
+  --color-crm-line-strong: #d6cebe;
+  --color-crm-forest: #143f2a;
+  --color-crm-forest-deep: #0b2619;
+  --color-crm-forest-soft: #ebf2ec;
+  --color-crm-gold: #c19a47;
+  --color-crm-gold-line: #dac28c;
+  --color-crm-gold-ink: #8a6721;
+  --color-crm-booked: #2b6f45;
+  --color-crm-hold: #efe2c6;
+  --color-crm-hold-ink: #6b4e16;
+  --color-crm-terracotta: #b85c42;
+  --color-crm-finish: #5c7568;
+  --color-crm-danger: #ab4533;
+  --font-crm-serif: 'Cormorant Garamond Variable', Georgia, serif;
+  --font-crm-sans: 'Manrope Variable', system-ui, -apple-system, sans-serif;
+  --shadow-crm: 0 2px 12px rgba(14, 43, 30, 0.04), 0 1px 2px rgba(14, 43, 30, 0.03);
+  --animate-crm-rise: crm-rise 0.24s ease both;
+  --animate-crm-bar: crm-bar-rise 0.36s ease both;
+  --animate-crm-toast: crm-toast-in 0.2s ease both;
+  --animate-crm-shimmer: crm-shimmer 1.35s ease-in-out infinite;
+  @keyframes crm-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes crm-bar-rise { from { transform: scaleY(0.08); opacity: 0.4; } to { transform: scaleY(1); opacity: 1; } }
+  @keyframes crm-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes crm-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+}
+
+/* ==========================================================================
    Aarambika — Fonts & Design Tokens
    ========================================================================== */
 

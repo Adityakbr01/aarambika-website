@@ -22,7 +22,85 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
-import styles from './Crm.module.css';
+
+/* -------------------------------------------------------------------------- */
+/* Shared Tailwind v4 utility bundles (single source of truth across CRM)      */
+/* -------------------------------------------------------------------------- */
+
+export const tw = {
+  page: 'flex flex-col gap-5 animate-crm-rise',
+  pageHeaderRow: 'flex flex-wrap items-end justify-between gap-4',
+  pageHeaderControls: 'flex flex-wrap items-center gap-2',
+  pageHeading: 'm-0 font-crm-serif text-[clamp(1.85rem,2.5vw,2.35rem)] font-bold leading-[1.08] tracking-[-0.02em] text-crm-forest-deep',
+  pageSubheading: 'mt-1 text-[13px] text-crm-muted',
+  card: 'rounded-2xl border border-crm-line bg-crm-surface p-5 shadow-crm',
+  cardHead: 'mb-3.5 flex items-start justify-between gap-3',
+  cardHeading: 'm-0 font-crm-sans text-[15px] font-bold tracking-[-0.01em] text-crm-forest-deep',
+  cardSerifTitleLg: 'm-0 font-crm-serif text-[1.55rem] font-bold text-crm-forest-deep',
+  cardSub: 'mt-0.5 text-xs text-crm-muted',
+  textLink: 'inline-flex items-center gap-1 whitespace-nowrap text-[12.5px] font-semibold text-crm-forest hover:underline',
+  softPill: 'inline-flex items-center gap-1 rounded-full bg-crm-bg px-2.5 py-0.5 text-[11px] font-semibold text-crm-ink-soft',
+  btnPrimary: 'inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[10px] border-0 bg-crm-forest px-4 font-crm-sans text-[13px] font-semibold text-white transition hover:bg-[#1c5337] disabled:cursor-not-allowed disabled:opacity-45',
+  btnGhost: 'inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[10px] border border-crm-line-strong bg-crm-surface px-3.5 font-crm-sans text-[13px] font-semibold text-crm-ink-soft transition hover:bg-crm-bg disabled:cursor-not-allowed disabled:opacity-45',
+  btnSoft: 'inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[10px] border border-crm-line-strong bg-crm-bg px-3.5 font-crm-sans text-[13px] font-semibold text-crm-forest-deep transition hover:bg-[#ece4d3] disabled:cursor-not-allowed disabled:opacity-45',
+  btnSoftSm: 'inline-flex h-[34px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] border border-crm-line-strong bg-crm-surface px-3 font-crm-sans text-[12.5px] font-semibold text-crm-forest-deep transition hover:bg-crm-bg disabled:cursor-not-allowed disabled:opacity-45',
+  btnGoldOutline: 'inline-flex h-[34px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] border border-crm-gold-line bg-[#faf3e4] px-3 font-crm-sans text-[12.5px] font-semibold text-crm-gold-ink transition hover:bg-[#f4e8cd] disabled:cursor-not-allowed disabled:opacity-45',
+  btnDanger: 'inline-flex h-[38px] items-center justify-center gap-1.5 rounded-[10px] border-0 bg-crm-danger px-4 font-crm-sans text-[13px] font-semibold text-white transition hover:bg-[#933929] disabled:cursor-not-allowed disabled:opacity-45',
+  squareBtn: 'grid h-8 w-8 flex-none place-items-center rounded-lg border border-crm-line-strong bg-crm-surface text-crm-ink-soft transition hover:bg-crm-bg hover:text-crm-forest-deep disabled:cursor-not-allowed disabled:opacity-45',
+  squareBtnDanger: 'border-[#e9cbc2] bg-[#fdf2ee] text-crm-danger hover:bg-[#f9e5df] hover:text-crm-danger',
+  field: 'flex min-w-0 flex-col gap-1.5',
+  fieldFull: 'col-span-full',
+  fieldLabel: 'flex items-center gap-1.5 text-xs font-bold text-crm-ink-soft',
+  fieldLabelRow: 'flex items-center justify-between gap-2',
+  fieldHint: 'm-0 text-[11.5px] text-crm-soft',
+  fieldError: 'text-[11.5px] font-semibold text-crm-danger',
+  input: 'min-h-[40px] w-full rounded-[9px] border border-crm-line-strong bg-white px-3 py-2 font-crm-sans text-[13px] text-crm-ink focus:border-crm-forest focus:shadow-[0_0_0_3px_rgba(20,63,42,0.1)] focus:outline-none disabled:bg-crm-bg disabled:opacity-70',
+  inputSm: 'h-[34px] rounded-lg border border-crm-line-strong bg-white px-2.5 py-1 text-xs font-semibold text-crm-ink focus:border-crm-forest focus:outline-none',
+  select: 'crm-select min-h-[40px] w-full rounded-[9px] border border-crm-line-strong bg-white py-2 pl-3 font-crm-sans text-[13px] text-crm-ink focus:border-crm-forest focus:shadow-[0_0_0_3px_rgba(20,63,42,0.1)] focus:outline-none disabled:bg-crm-bg disabled:opacity-70',
+  selectSm: 'crm-select h-[34px] rounded-lg border border-crm-line-strong bg-white py-1 pl-2.5 text-xs font-semibold text-crm-ink focus:border-crm-forest focus:outline-none',
+  textarea: 'min-h-[74px] w-full resize-y rounded-[9px] border border-crm-line-strong bg-white px-3 py-2 font-crm-sans text-[13px] text-crm-ink focus:border-crm-forest focus:shadow-[0_0_0_3px_rgba(20,63,42,0.1)] focus:outline-none disabled:bg-crm-bg disabled:opacity-70',
+  inputError: 'border-crm-danger focus:border-crm-danger',
+  formError: 'mb-3 flex items-center gap-2 rounded-[10px] border border-[#edc6bb] bg-[#fbeee9] px-3.5 py-2.5 text-[12.5px] text-[#8f3a29]',
+  noticeWarning: 'flex items-center gap-2 rounded-[10px] border border-[#ead1a1] bg-[#fcf4e1] px-3.5 py-2.5 text-[12.5px] text-[#7a5411]',
+  noticeInfo: 'flex items-center gap-2 rounded-[10px] border border-[#cbd9cd] bg-[#eef4ec] px-3.5 py-2.5 text-[12.5px] text-[#244a34]',
+  filterBar: 'flex flex-wrap items-center gap-2.5',
+  searchWrap: 'relative flex-[1_1_250px] max-w-[340px]',
+  searchIcon: 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-crm-muted',
+  searchInput: 'h-[38px] w-full rounded-[10px] border border-crm-line-strong bg-crm-surface pl-9 pr-8 font-crm-sans text-[13px] text-crm-ink focus:border-crm-forest focus:outline-none',
+  searchClear: 'absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-crm-muted hover:bg-crm-bg',
+  tabRow: 'flex flex-wrap gap-1.5',
+  tabBtn: 'h-9 whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-semibold transition',
+  tabBtnInactive: 'border-crm-line-strong bg-crm-surface text-crm-ink-soft hover:bg-crm-bg',
+  tabBtnActive: 'border-crm-forest bg-crm-forest text-white hover:bg-[#1c5337]',
+  underlineTabs: 'flex gap-1 overflow-x-auto border-b border-crm-line',
+  underlineTab: 'relative inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2.5 font-crm-sans text-[13px] font-bold',
+  underlineTabInactive: 'text-crm-muted hover:text-crm-forest-deep',
+  underlineTabActive: 'text-crm-forest-deep after:absolute after:inset-x-0 after:bottom-0 after:border-b-[2.5px] after:border-crm-forest',
+  tableCard: 'overflow-hidden rounded-2xl border border-crm-line bg-crm-surface p-0 shadow-crm',
+  tableWrap: 'crm-table-wrap max-w-full overflow-x-auto',
+  table: 'w-full border-collapse text-[13px]',
+  th: 'sticky top-0 z-[1] whitespace-nowrap border-b border-crm-line bg-crm-tint px-4 py-3 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-crm-muted',
+  thRight: 'text-right',
+  td: 'border-b border-[#f0ebe2] px-4 py-3.5 align-middle',
+  formGridTwo: 'grid grid-cols-1 gap-3.5 sm:grid-cols-2',
+  formSection: 'flex flex-col gap-3 border-b border-crm-line pb-3.5 last:border-b-0 last:pb-0',
+  modalBody: 'flex flex-col gap-4 overflow-y-auto px-5.5 py-4.5',
+  modalFooter: 'flex flex-wrap items-center justify-between gap-2.5 border-t border-crm-line bg-crm-tint px-5.5 py-3',
+  modalFootNote: 'm-0 text-[11.5px] text-crm-muted',
+  modalFootActions: 'ml-auto flex items-center gap-2',
+  catalogForm: 'flex min-h-0 flex-1 flex-col',
+  mutedText: 'text-xs text-crm-soft',
+  hallChip: 'rounded-md bg-[#f3ecdd] px-2 py-0.5 text-[11px] font-bold text-crm-forest-deep',
+  hallChips: 'flex flex-wrap gap-1.5',
+  rowActions: 'flex items-center justify-end gap-1.5',
+  brandIconWrap: 'grid h-[38px] w-[38px] flex-none place-items-center rounded-[11px] border border-crm-gold-line/30 bg-white/[0.08]',
+  brandWordmark: 'flex flex-col leading-[1.1]',
+  brandName: 'font-crm-serif text-[1.32rem] font-semibold tracking-[0.04em] text-[#f4dfae]',
+  brandTag: 'mt-0.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#f3f0e9]/60',
+  avatarSm: 'grid h-[34px] w-[34px] flex-none place-items-center rounded-full bg-[#efe6d4] text-[11.5px] font-bold text-crm-forest-deep',
+  flagChip: 'inline-flex items-center gap-1 rounded-full bg-[#faf1dc] px-2 py-0.5 text-[10.5px] font-bold text-crm-gold-ink',
+  skel: 'crm-shimmer block rounded-lg',
+};
 
 /* -------------------------------------------------------------------------- */
 /* Toasts                                                                      */
@@ -46,6 +124,12 @@ const TOAST_ICONS = {
   info: Info,
 } as const;
 
+const TOAST_TONES: Record<ToastTone, string> = {
+  success: 'border-l-[3.5px] border-l-crm-booked text-crm-booked',
+  error: 'border-l-[3.5px] border-l-crm-danger text-crm-danger',
+  info: 'border-l-[3.5px] border-l-crm-gold text-crm-gold-ink',
+};
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
@@ -66,16 +150,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {createPortal(
-        <div className={styles.toastStack} role="region" aria-label="Notifications" aria-live="polite">
+        <div
+          className="pointer-events-none fixed right-5 bottom-5 z-[9999] flex w-[min(360px,calc(100vw-28px))] flex-col items-end gap-2 font-crm-sans"
+          role="region"
+          aria-label="Notifications"
+          aria-live="polite"
+        >
           {toasts.map(toast => {
             const Icon = TOAST_ICONS[toast.tone];
             return (
-              <div key={toast.id} className={clsx(styles.toast, styles['toast_' + toast.tone])}>
-                <Icon size={18} className={styles.toastIcon} aria-hidden="true" />
-                <p className={styles.toastMessage}>{toast.message}</p>
+              <div
+                key={toast.id}
+                className={clsx(
+                  'pointer-events-auto flex w-full animate-crm-toast items-start gap-2.5 rounded-[11px] border border-crm-line-strong bg-crm-surface px-3.5 py-2.5 shadow-[0_12px_28px_rgba(11,38,25,0.16)]',
+                  TOAST_TONES[toast.tone],
+                )}
+              >
+                <Icon size={18} className="mt-0.5 flex-none" aria-hidden="true" />
+                <p className="m-0 flex-1 text-[12.5px] font-semibold text-crm-ink">{toast.message}</p>
                 <button
                   type="button"
-                  className={styles.toastClose}
+                  className="grid h-6 w-6 place-items-center rounded-full text-crm-muted hover:bg-crm-bg"
                   aria-label="Dismiss notification"
                   onClick={() => dismiss(toast.id)}
                 >
@@ -131,12 +226,12 @@ export function Modal({ title, eyebrow, subtitle, size = 'md', onClose, children
     };
   }, []);
 
-  const sizeClass = size === 'sm' ? styles.modalSm : size === 'lg' ? styles.modalLg : styles.modalMd;
+  const widthClass = size === 'sm' ? 'w-[440px]' : size === 'lg' ? 'w-[820px]' : 'w-[620px]';
 
   return (
     <dialog
       ref={ref}
-      className={clsx(styles.modal, sizeClass)}
+      className={clsx('crm-modal m-auto max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] overflow-visible rounded-[18px] border-0 bg-transparent p-0 font-crm-sans', widthClass)}
       aria-labelledby={titleId}
       onCancel={event => {
         event.preventDefault();
@@ -146,14 +241,19 @@ export function Modal({ title, eyebrow, subtitle, size = 'md', onClose, children
         if (event.target === event.currentTarget) onCloseRef.current();
       }}
     >
-      <div className={styles.modalPanel}>
-        <header className={styles.modalHeader}>
+      <div className="flex max-h-[calc(100vh-36px)] flex-col overflow-hidden rounded-[18px] border border-crm-line bg-crm-surface text-crm-ink shadow-[0_24px_56px_rgba(11,38,25,0.24)]">
+        <header className="flex items-start justify-between gap-3.5 border-b border-crm-line bg-crm-tint px-5.5 pt-4.5 pb-3.5">
           <div>
-            {eyebrow && <p className={styles.modalEyebrow}>{eyebrow}</p>}
-            <h2 id={titleId} className={styles.modalTitle}>{title}</h2>
-            {subtitle && <p className={styles.modalSubtitle}>{subtitle}</p>}
+            {eyebrow && <p className="mb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-crm-gold-ink">{eyebrow}</p>}
+            <h2 id={titleId} className="m-0 font-crm-serif text-[1.65rem] font-bold text-crm-forest-deep">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-[12.5px] text-crm-muted">{subtitle}</p>}
           </div>
-          <button type="button" className={styles.modalClose} onClick={onClose} aria-label="Close dialog">
+          <button
+            type="button"
+            className="grid h-8 w-8 flex-none place-items-center rounded-full border border-crm-line-strong bg-crm-surface text-crm-ink-soft hover:bg-crm-bg"
+            onClick={onClose}
+            aria-label="Close dialog"
+          >
             <X size={19} />
           </button>
         </header>
@@ -185,20 +285,20 @@ export function ConfirmDialog({
   if (!open) return null;
   return (
     <Modal title={title} size="sm" onClose={() => { if (!busy) onClose(); }}>
-      <div className={styles.modalBody}>
-        <div className={styles.confirmBody}>
-          <span className={styles.confirmIcon} aria-hidden="true">
+      <div className={tw.modalBody}>
+        <div className="flex items-start gap-3">
+          <span className="grid h-10 w-10 flex-none place-items-center rounded-[10px] bg-[#fbeae4] text-crm-danger" aria-hidden="true">
             <AlertTriangle size={22} />
           </span>
-          <p className={styles.confirmText}>{message}</p>
+          <p className="m-0 text-[13.5px] text-crm-ink-soft">{message}</p>
         </div>
       </div>
-      <div className={styles.modalFooter}>
-        <button type="button" className={styles.btnGhost} onClick={onClose} disabled={busy}>
+      <div className={tw.modalFooter}>
+        <button type="button" className={tw.btnGhost} onClick={onClose} disabled={busy}>
           Cancel
         </button>
-        <button type="button" className={styles.btnDanger} onClick={onConfirm} disabled={busy}>
-          {busy && <Loader2 size={16} className={styles.spin} aria-hidden="true" />}
+        <button type="button" className={tw.btnDanger} onClick={onConfirm} disabled={busy}>
+          {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
           {busy ? 'Removing…' : confirmLabel}
         </button>
       </div>
@@ -207,10 +307,18 @@ export function ConfirmDialog({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Small display primitives                                                    */
+/* Small display primitives & Skeleton Loader                                  */
 /* -------------------------------------------------------------------------- */
 
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+
+const BADGE_TONES: Record<Tone, string> = {
+  success: 'bg-[#e5f1e7] text-[#225a37]',
+  warning: 'bg-[#f3e6ca] text-[#705018]',
+  danger: 'bg-[#f8e3dc] text-[#9c402c]',
+  info: 'bg-[#e3ebe7] text-[#36564a]',
+  neutral: 'bg-[#eeeadf] text-[#5b574f]',
+};
 
 export function Badge({
   children,
@@ -224,15 +332,15 @@ export function Badge({
   className?: string;
 }) {
   return (
-    <span className={clsx(styles.badge, styles['badge_' + tone], className)}>
-      {dot && <span className={styles.badgeDot} aria-hidden="true" />}
+    <span className={clsx('inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold', BADGE_TONES[tone], className)}>
+      {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />}
       {children}
     </span>
   );
 }
 
 export function Spinner({ size = 18, className }: { size?: number; className?: string }) {
-  return <Loader2 size={size} className={clsx(styles.spin, className)} aria-hidden="true" />;
+  return <Loader2 size={size} className={clsx('flex-none animate-spin', className)} aria-hidden="true" />;
 }
 
 export type LoadingVariant = 'table' | 'cards' | 'calendar' | 'detail' | 'split' | 'form' | 'report' | 'rail';
@@ -240,7 +348,7 @@ export type LoadingVariant = 'table' | 'cards' | 'calendar' | 'detail' | 'split'
 function Skel({ w, h = 12, r }: { w?: string | number; h?: number; r?: number }) {
   return (
     <span
-      className={styles.skel}
+      className={tw.skel}
       style={{ width: w ?? '100%', height: h, ...(r !== undefined ? { borderRadius: r } : {}) }}
       aria-hidden="true"
     />
@@ -255,15 +363,20 @@ export function LoadingState({
   variant?: LoadingVariant;
 }) {
   return (
-    <div className={variant === 'rail' ? styles.railLoading : styles.loadingState} role="status" aria-live="polite" aria-label={label}>
-      <span className={styles.srOnly}>{label}</span>
+    <div
+      className={variant === 'rail' ? 'flex flex-col gap-2.5 py-1' : 'flex w-full flex-col items-stretch gap-3.5 px-5 py-4.5'}
+      role="status"
+      aria-live="polite"
+      aria-label={label}
+    >
+      <span className="sr-only">{label}</span>
 
       {variant === 'rail' && (
-        <div className={styles.skelRail}>
+        <div className="flex flex-col gap-2.5">
           {[0, 1, 2].map(i => (
-            <div key={i} className={styles.skelRailCard}>
-              <span className={clsx(styles.skel, styles.skelThumb)} style={{ width: 48, height: 48 }} aria-hidden="true" />
-              <div className={styles.skelStack}>
+            <div key={i} className="flex items-center gap-3 rounded-xl border border-crm-line bg-crm-surface p-2.5">
+              <span className={clsx(tw.skel, 'h-12 w-12 flex-none rounded-lg')} aria-hidden="true" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <Skel w="62%" h={13} />
                 <Skel w="84%" h={11} />
                 <Skel w="40%" h={10} />
@@ -275,17 +388,17 @@ export function LoadingState({
       )}
 
       {variant === 'cards' && (
-        <div className={styles.skelCardsGrid}>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {[0, 1].map(panel => (
-            <div key={panel} className={styles.skelPanel}>
-              <div className={styles.skelRowFlex} style={{ justifyContent: 'space-between' }}>
+            <div key={panel} className="flex flex-col gap-3 rounded-[14px] border border-crm-line bg-crm-surface p-4">
+              <div className="flex items-center justify-between gap-2.5">
                 <Skel w="42%" h={18} />
                 <Skel w={86} h={30} r={999} />
               </div>
               {[0, 1, 2, 3].map(row => (
-                <div key={row} className={styles.skelRowFlex}>
-                  <span className={clsx(styles.skel, styles.skelThumb)} aria-hidden="true" />
-                  <div className={styles.skelStack}>
+                <div key={row} className="flex items-center gap-3">
+                  <span className={clsx(tw.skel, 'h-[38px] w-14 flex-none rounded-lg')} aria-hidden="true" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <Skel w="55%" h={13} />
                     <Skel w="35%" h={10} />
                   </div>
@@ -298,19 +411,23 @@ export function LoadingState({
       )}
 
       {variant === 'calendar' && (
-        <div className={styles.skelCalGrid}>
-          <div className={styles.skelCalRow}>
+        <div className="flex flex-col gap-2.5">
+          <div className="grid grid-cols-[110px_repeat(3,minmax(0,1fr))] items-center gap-2 border-b border-[#f0ebe2] py-2 lg:grid-cols-[160px_repeat(7,minmax(0,1fr))]">
             <Skel w="68%" h={12} />
-            {[0, 1, 2, 3, 4, 5, 6].map(d => <Skel key={d} w="72%" h={12} />)}
+            {[0, 1, 2, 3, 4, 5, 6].map(d => (
+              <span key={d} className={d >= 3 ? 'hidden lg:block' : 'block'}><Skel w="72%" h={12} /></span>
+            ))}
           </div>
           {[0, 1, 2, 3, 4].map(row => (
-            <div key={row} className={styles.skelCalRow}>
-              <div className={styles.skelRowFlex}>
-                <span className={clsx(styles.skel, styles.skelThumb)} style={{ width: 50, height: 34 }} aria-hidden="true" />
+            <div key={row} className="grid grid-cols-[110px_repeat(3,minmax(0,1fr))] items-center gap-2 border-b border-[#f0ebe2] py-2 last:border-b-0 lg:grid-cols-[160px_repeat(7,minmax(0,1fr))]">
+              <div className="flex items-center gap-2.5">
+                <span className={clsx(tw.skel, 'h-[34px] w-[50px] flex-none rounded-lg')} aria-hidden="true" />
                 <Skel w="55%" h={12} />
               </div>
               {[0, 1, 2, 3, 4, 5, 6].map(col => (
-                <Skel key={col} w="100%" h={(row + col) % 3 === 0 ? 36 : 16} r={8} />
+                <span key={col} className={col >= 3 ? 'hidden lg:block' : 'block'}>
+                  <Skel w="100%" h={(row + col) % 3 === 0 ? 36 : 16} r={8} />
+                </span>
               ))}
             </div>
           ))}
@@ -318,34 +435,34 @@ export function LoadingState({
       )}
 
       {variant === 'detail' && (
-        <div className={styles.skelDetailGrid}>
-          <div className={styles.skelPanel}>
-            <div className={styles.skelRowFlex}>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
+          <div className="flex flex-col gap-3 rounded-[14px] border border-crm-line bg-crm-surface p-4">
+            <div className="flex items-center gap-2.5">
               <Skel w={96} h={26} r={999} />
               <Skel w={112} h={26} r={999} />
             </div>
             <Skel w="100%" h={250} r={12} />
-            <div className={styles.skelFormGrid}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Skel w="100%" h={52} r={10} />
               <Skel w="100%" h={52} r={10} />
             </div>
           </div>
-          <div className={styles.skelStack} style={{ gap: 16 }}>
-            <div className={styles.skelPanel}>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3 rounded-[14px] border border-crm-line bg-crm-surface p-4">
               <Skel w="48%" h={17} />
               {[0, 1, 2, 3].map(r => (
-                <div key={r} className={styles.skelRowFlex} style={{ justifyContent: 'space-between' }}>
+                <div key={r} className="flex items-center justify-between gap-2">
                   <Skel w="36%" h={11} />
                   <Skel w="44%" h={12} />
                 </div>
               ))}
             </div>
-            <div className={styles.skelPanel}>
+            <div className="flex flex-col gap-3 rounded-[14px] border border-crm-line bg-crm-surface p-4">
               <Skel w="44%" h={17} />
               {[0, 1, 2].map(r => (
-                <div key={r} className={styles.skelRowFlex}>
-                  <span className={clsx(styles.skel, styles.skelCircle)} style={{ width: 24, height: 24 }} aria-hidden="true" />
-                  <div className={styles.skelStack}>
+                <div key={r} className="flex items-center gap-2.5">
+                  <span className={clsx(tw.skel, 'h-6 w-6 flex-none rounded-full')} aria-hidden="true" />
+                  <div className="flex flex-1 flex-col gap-1.5">
                     <Skel w="62%" h={12} />
                     <Skel w="40%" h={10} />
                   </div>
@@ -357,12 +474,12 @@ export function LoadingState({
       )}
 
       {variant === 'split' && (
-        <div className={styles.skelSplitGrid}>
-          <div className={styles.skelPanel}>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="flex flex-col gap-3 rounded-[14px] border border-crm-line bg-crm-surface p-4">
             {[0, 1, 2, 3].map(i => (
-              <div key={i} className={styles.skelRowFlex}>
-                <span className={clsx(styles.skel, styles.skelCircle)} style={{ width: 38, height: 38 }} aria-hidden="true" />
-                <div className={styles.skelStack}>
+              <div key={i} className="flex items-center gap-3">
+                <span className={clsx(tw.skel, 'h-[38px] w-[38px] flex-none rounded-full')} aria-hidden="true" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <Skel w="58%" h={12} />
                   <Skel w="86%" h={10} />
                 </div>
@@ -370,9 +487,9 @@ export function LoadingState({
               </div>
             ))}
           </div>
-          <div className={styles.skelPanel}>
-            <div className={styles.skelRowFlex} style={{ justifyContent: 'space-between' }}>
-              <div className={styles.skelStack}>
+          <div className="flex flex-col gap-3 rounded-[14px] border border-crm-line bg-crm-surface p-4">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex flex-1 flex-col gap-1.5">
                 <Skel w="38%" h={20} />
                 <Skel w="52%" h={11} />
               </div>
@@ -380,7 +497,7 @@ export function LoadingState({
             </div>
             <Skel w="100%" h={74} r={10} />
             <Skel w="100%" h={128} r={12} />
-            <div className={styles.skelRowFlex}>
+            <div className="flex flex-wrap items-center gap-2.5">
               <Skel w={96} h={36} r={9} />
               <Skel w={110} h={36} r={9} />
               <Skel w={140} h={36} r={9} />
@@ -390,36 +507,36 @@ export function LoadingState({
       )}
 
       {variant === 'form' && (
-        <div className={styles.skelForm}>
-          <div className={styles.skelFormGrid}>
-            <div className={styles.skelField}><Skel w="34%" h={11} /><Skel w="100%" h={40} r={9} /></div>
-            <div className={styles.skelField}><Skel w="42%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+        <div className="flex flex-col gap-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5"><Skel w="34%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+            <div className="flex flex-col gap-1.5"><Skel w="42%" h={11} /><Skel w="100%" h={40} r={9} /></div>
           </div>
-          <div className={styles.skelField}><Skel w="26%" h={11} /><Skel w="100%" h={40} r={9} /></div>
-          <div className={styles.skelField}><Skel w="32%" h={11} /><Skel w="100%" h={88} r={9} /></div>
-          <div className={styles.skelFormGrid}>
-            <div className={styles.skelField}><Skel w="38%" h={11} /><Skel w="100%" h={40} r={9} /></div>
-            <div className={styles.skelField}><Skel w="30%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+          <div className="flex flex-col gap-1.5"><Skel w="26%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+          <div className="flex flex-col gap-1.5"><Skel w="32%" h={11} /><Skel w="100%" h={88} r={9} /></div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5"><Skel w="38%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+            <div className="flex flex-col gap-1.5"><Skel w="30%" h={11} /><Skel w="100%" h={40} r={9} /></div>
           </div>
         </div>
       )}
 
       {variant === 'report' && (
         <>
-          <div className={styles.skelKpiGrid}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[0, 1, 2, 3].map(i => (
-              <div key={i} className={styles.skelKpiBox}>
+              <div key={i} className="flex flex-col gap-2 rounded-xl border border-crm-line bg-crm-tint p-3.5">
                 <Skel w="48%" h={11} />
                 <Skel w="62%" h={24} />
               </div>
             ))}
           </div>
-          <div className={styles.skelTable}>
+          <div className="flex flex-col">
             {[0, 1, 2, 3].map(row => (
-              <div key={row} className={styles.skelTableRow}>
-                <div className={styles.skelRowFlex}>
-                  <span className={clsx(styles.skel, styles.skelCircle)} style={{ width: 34, height: 34 }} aria-hidden="true" />
-                  <div className={styles.skelStack}>
+              <div key={row} className="grid grid-cols-1 items-center gap-2.5 border-b border-[#f0ebe2] py-3.5 last:border-b-0 sm:grid-cols-[2fr_1fr_1fr_0.8fr_0.7fr] sm:gap-4">
+                <div className="flex items-center gap-2.5">
+                  <span className={clsx(tw.skel, 'h-[34px] w-[34px] flex-none rounded-full')} aria-hidden="true" />
+                  <div className="flex flex-1 flex-col gap-1.5">
                     <Skel w="58%" h={12} />
                     <Skel w="40%" h={10} />
                   </div>
@@ -435,19 +552,19 @@ export function LoadingState({
       )}
 
       {variant === 'table' && (
-        <div className={styles.skelTable}>
-          <div className={styles.skelTableHead}>
+        <div className="flex flex-col">
+          <div className="hidden grid-cols-[2fr_1fr_1fr_0.8fr_0.7fr] gap-4 border-b border-crm-line pb-3 sm:grid">
             <Skel w="32%" h={11} />
             <Skel w="48%" h={11} />
             <Skel w="44%" h={11} />
             <Skel w="50%" h={11} />
-            <div className={styles.skelActions}><Skel w="56%" h={11} /></div>
+            <div className="flex justify-end"><Skel w="56%" h={11} /></div>
           </div>
           {[0, 1, 2, 3, 4].map(row => (
-            <div key={row} className={styles.skelTableRow}>
-              <div className={styles.skelRowFlex}>
-                <span className={clsx(styles.skel, styles.skelThumb)} aria-hidden="true" />
-                <div className={styles.skelStack}>
+            <div key={row} className="grid grid-cols-1 items-center gap-2.5 border-b border-[#f0ebe2] py-3.5 last:border-b-0 last:pb-0.5 sm:grid-cols-[2fr_1fr_1fr_0.8fr_0.7fr] sm:gap-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className={clsx(tw.skel, 'h-[38px] w-14 flex-none rounded-lg')} aria-hidden="true" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <Skel w={row % 2 === 0 ? '68%' : '54%'} h={13} />
                   <Skel w="42%" h={10} />
                 </div>
@@ -455,7 +572,7 @@ export function LoadingState({
               <Skel w="68%" h={12} />
               <Skel w="58%" h={12} />
               <Skel w={68} h={24} r={999} />
-              <div className={styles.skelActions}>
+              <div className="flex justify-end gap-1.5">
                 <Skel w={28} h={28} r={8} />
                 <Skel w={28} h={28} r={8} />
                 <Skel w={28} h={28} r={8} />
@@ -496,16 +613,16 @@ export function AarambikaMonogram({ className }: { className?: string }) {
 
 export function LotusFlourish({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
-    <div className={clsx(styles.flourish, compact && styles.flourishCompact, className)} aria-hidden="true">
-      <span className={styles.flourishLine} />
-      <svg viewBox="0 0 36 22" fill="none" className={styles.flourishIcon}>
+    <div className={clsx('flex items-center gap-2 text-crm-gold-line', compact ? 'max-w-[160px]' : 'w-full max-w-[240px]', className)} aria-hidden="true">
+      <span className="h-px flex-1 bg-current opacity-60" />
+      <svg viewBox="0 0 36 22" fill="none" className="h-[18px] w-[30px] flex-none text-crm-gold-ink">
         <path d="M18 3c-2.6 4.4-2.6 10.6 0 15 2.6-4.4 2.6-10.6 0-15z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
         <path d="M18 18c-3.8-1-7.4-4-8.8-8.8 4.4.4 7.3 3.2 8.8 8.8z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
         <path d="M18 18c3.8-1 7.4-4 8.8-8.8-4.4.4-7.3 3.2-8.8 8.8z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
         <path d="M18 18c-5.4.4-10-.8-13.5-3.8 3.6-1.2 8.2-.4 13.5 3.8z" stroke="currentColor" strokeWidth="1.15" strokeLinejoin="round" />
         <path d="M18 18c5.4.4 10-.8 13.5-3.8-3.6-1.2-8.2-.4-13.5 3.8z" stroke="currentColor" strokeWidth="1.15" strokeLinejoin="round" />
       </svg>
-      <span className={styles.flourishLine} />
+      <span className="h-px flex-1 bg-current opacity-60" />
     </div>
   );
 }
@@ -522,10 +639,12 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className={styles.emptyState}>
-      <span className={styles.emptyIcon} aria-hidden="true">{icon ?? <Inbox size={24} />}</span>
-      <h3 className={styles.emptyTitle}>{title}</h3>
-      <p className={styles.emptyText}>{message}</p>
+    <div className="flex flex-col items-center gap-2 px-6 py-11 text-center">
+      <span className="grid h-12 w-12 place-items-center rounded-xl border border-crm-line bg-crm-bg text-crm-gold-ink" aria-hidden="true">
+        {icon ?? <Inbox size={24} />}
+      </span>
+      <h3 className="mt-1 mb-0 font-crm-serif text-[1.35rem] font-semibold text-crm-forest-deep">{title}</h3>
+      <p className="mb-1.5 max-w-[44ch] text-[13px] text-crm-muted">{message}</p>
       {action}
     </div>
   );
@@ -565,14 +684,14 @@ export function Pagination({
   if (total === 0) return null;
   const pages = pageWindow(page, lastPage);
   return (
-    <div className={styles.pagination}>
-      <p className={styles.paginationInfo}>
+    <div className="flex w-full flex-wrap items-center justify-between gap-3 px-0.5 py-1.5">
+      <p className="m-0 text-[12.5px] text-crm-muted">
         Showing <strong>{from ?? 0}–{to ?? 0}</strong> of <strong>{total}</strong>
       </p>
-      <div className={styles.paginationControls}>
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
-          className={styles.pageBtn}
+          className="grid h-8 min-w-[32px] place-items-center rounded-lg border border-crm-line-strong bg-crm-surface px-2 font-crm-sans text-[12.5px] font-bold text-crm-ink hover:bg-crm-bg disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => onChange(page - 1)}
           disabled={page <= 1}
           aria-label="Previous page"
@@ -580,12 +699,17 @@ export function Pagination({
           <ChevronLeft size={16} />
         </button>
         {pages.map((item, index) => item === 'gap' ? (
-          <span key={'gap-' + index} className={styles.pageEllipsis} aria-hidden="true">…</span>
+          <span key={'gap-' + index} className="px-1 text-crm-muted" aria-hidden="true">…</span>
         ) : (
           <button
             key={item}
             type="button"
-            className={clsx(styles.pageBtn, item === page && styles.pageBtnActive)}
+            className={clsx(
+              'grid h-8 min-w-[32px] place-items-center rounded-lg border px-2 font-crm-sans text-[12.5px] font-bold',
+              item === page
+                ? 'border-crm-forest bg-crm-forest text-white'
+                : 'border-crm-line-strong bg-crm-surface text-crm-ink hover:bg-crm-bg',
+            )}
             onClick={() => onChange(item)}
             aria-current={item === page ? 'page' : undefined}
             aria-label={'Page ' + item}
@@ -595,7 +719,7 @@ export function Pagination({
         ))}
         <button
           type="button"
-          className={styles.pageBtn}
+          className="grid h-8 min-w-[32px] place-items-center rounded-lg border border-crm-line-strong bg-crm-surface px-2 font-crm-sans text-[12.5px] font-bold text-crm-ink hover:bg-crm-bg disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => onChange(page + 1)}
           disabled={page >= lastPage}
           aria-label="Next page"

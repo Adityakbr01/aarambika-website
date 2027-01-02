@@ -1,0 +1,122 @@
+/* Minimal CRM-only CSS: scrollbar, native dialog backdrop, select arrow,
+   shimmer gradient, and @container stacked mobile table rules.
+   All layout, spacing, color, and typography use Tailwind CSS v4 utilities. */
+
+html.crm-root {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(14, 43, 30, 0.22) transparent;
+  background: var(--color-crm-bg);
+}
+
+html.crm-root ::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+  height: 8px;
+}
+
+html.crm-root ::-webkit-scrollbar-track { background: transparent; }
+html.crm-root ::-webkit-scrollbar-thumb {
+  background: rgba(14, 43, 30, 0.2);
+  border-radius: 999px;
+}
+
+.crm-scope :focus-visible {
+  outline: 2px solid #2b6f45;
+  outline-offset: 2px;
+}
+
+.crm-nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+dialog.crm-modal::backdrop {
+  background: rgba(11, 38, 25, 0.5);
+  backdrop-filter: blur(2px);
+}
+
+.crm-select {
+  appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%2343544b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+}
+
+.crm-status-select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+
+.crm-shimmer {
+  background: linear-gradient(90deg, #ece6da 25%, #f7f4ee 50%, #ece6da 75%);
+  background-size: 200% 100%;
+  animation: crm-shimmer 1.35s ease-in-out infinite;
+}
+
+/* @container stacked cards for narrow table viewports */
+.crm-table-wrap {
+  container-type: inline-size;
+}
+
+@container (max-width: 680px) {
+  .crm-stack-table,
+  .crm-stack-table tbody,
+  .crm-stack-table tr,
+  .crm-stack-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .crm-stack-table thead {
+    display: none;
+  }
+
+  .crm-stack-table tbody tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--color-crm-line);
+  }
+
+  .crm-stack-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .crm-stack-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 0;
+    text-align: right;
+  }
+
+  .crm-stack-table tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-crm-muted);
+    flex: none;
+  }
+
+  .crm-stack-table tbody td[data-label="Article"] {
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .crm-stack-table tbody td:last-child {
+    justify-content: flex-end;
+    padding-top: 8px;
+  }
+}
+
+/* Print/reduced motion safety */
+@media (prefers-reduced-motion: reduce) {
+  .crm-shimmer { animation: none !important; }
+}

@@ -25,8 +25,7 @@ import {
   type TestimonialRecord,
 } from './crmApi';
 import { activeStatusTone, errorMessage, formatDate } from './crmUtils';
-import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, useToast } from './crmUi';
-import styles from './Crm.module.css';
+import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, tw, useToast } from './crmUi';
 
 const RATING_LABELS: Record<number, string> = {
   1: '1 · Poor',
@@ -40,9 +39,9 @@ const EMPTY_PAGE: PaginationMeta = { currentPage: 1, lastPage: 1, perPage: 10, t
 
 function Stars({ value }: { value: number }) {
   return (
-    <span className={styles.starRow} aria-label={`${value} out of 5 stars`}>
+    <span className="inline-flex items-center gap-0.5" aria-label={`${value} out of 5 stars`}>
       {[1, 2, 3, 4, 5].map(n => (
-        <Star key={n} size={13} className={n <= value ? styles.starFilled : styles.starEmpty} aria-hidden="true" />
+        <Star key={n} size={13} className={n <= value ? 'fill-[#d19b2e] text-[#d19b2e]' : 'text-[#d8d1c2]'} aria-hidden="true" />
       ))}
     </span>
   );
@@ -79,19 +78,12 @@ export default function CrmTestimonials() {
         setPagination(res.pagination);
         setError('');
       })
-      .catch(err => {
-        if (alive) setError(errorMessage(err, 'Could not load testimonials right now.'));
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+      .catch(err => { if (alive) setError(errorMessage(err, 'Could not load testimonials right now.')); })
+      .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [page, query, statusFilter, refreshTick]);
 
-  const reload = () => {
-    setLoading(true);
-    setRefreshTick(t => t + 1);
-  };
+  const reload = () => { setLoading(true); setRefreshTick(t => t + 1); };
 
   const toggleStatus = async (item: TestimonialRecord) => {
     if (busyId !== null) return;
@@ -124,137 +116,91 @@ export default function CrmTestimonials() {
   };
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeaderRow}>
+    <div className={tw.page}>
+      <header className={tw.pageHeaderRow}>
         <div>
-          <h1 className={styles.pageHeading}>Testimonials</h1>
-          <p className={styles.pageSubheading}>Curate verified guest reviews, ratings and target pages.</p>
+          <h1 className={tw.pageHeading}>Testimonials</h1>
+          <p className={tw.pageSubheading}>Curate verified guest reviews, ratings and target pages.</p>
         </div>
-        <div className={styles.pageHeaderControls}>
-          <button type="button" className={styles.btnSoftSm} onClick={reload} disabled={loading}>
+        <div className={tw.pageHeaderControls}>
+          <button type="button" className={tw.btnSoftSm} onClick={reload} disabled={loading}>
             {loading ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />} Refresh
           </button>
-          <button type="button" className={styles.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
+          <button type="button" className={tw.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
             <Plus size={15} aria-hidden="true" /> Add testimonial
           </button>
         </div>
       </header>
 
-      <section className={styles.bookingFilterBar}>
-        <form
-          className={styles.filterSearch}
-          onSubmit={e => { e.preventDefault(); setLoading(true); setPage(1); setQuery(searchInput.trim()); }}
-        >
-          <Search size={16} className={styles.searchIcon} aria-hidden="true" />
-          <input
-            className={styles.searchInput}
-            type="search"
-            value={searchInput}
-            onChange={e => setSearchInput(e.target.value)}
-            placeholder="Search reviews or guests"
-            aria-label="Search testimonials"
-          />
+      <section className={tw.filterBar}>
+        <form className={tw.searchWrap} onSubmit={e => { e.preventDefault(); setLoading(true); setPage(1); setQuery(searchInput.trim()); }}>
+          <Search size={16} className={tw.searchIcon} aria-hidden="true" />
+          <input className={tw.searchInput} type="search" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="Search reviews or guests" aria-label="Search testimonials" />
           {searchInput && (
-            <button
-              type="button"
-              className={styles.searchClear}
-              onClick={() => { setSearchInput(''); setLoading(true); setPage(1); setQuery(''); }}
-              aria-label="Clear search"
-            >
+            <button type="button" className={tw.searchClear} onClick={() => { setSearchInput(''); setLoading(true); setPage(1); setQuery(''); }} aria-label="Clear search">
               <X size={14} />
             </button>
           )}
         </form>
-        <div className={styles.enquiryTabs} role="group" aria-label="Filter by status">
+        <div className={tw.tabRow} role="group" aria-label="Filter by status">
           {[
             { value: '', label: 'All' },
             { value: 'Active', label: 'Active' },
             { value: 'Inactive', label: 'Inactive' },
           ].map(opt => (
-            <button
-              key={opt.label}
-              type="button"
-              className={clsx(styles.enquiryTab, statusFilter === opt.value && styles.enquiryTabActive)}
-              onClick={() => { setLoading(true); setPage(1); setStatusFilter(opt.value); }}
-            >
+            <button key={opt.label} type="button" className={clsx(tw.tabBtn, statusFilter === opt.value ? tw.tabBtnActive : tw.tabBtnInactive)} onClick={() => { setLoading(true); setPage(1); setStatusFilter(opt.value); }}>
               {opt.label}
             </button>
           ))}
         </div>
       </section>
 
-      <section className={clsx(styles.card, styles.tableCard)}>
+      <section className={tw.tableCard}>
         {loading ? (
           <LoadingState label="Loading testimonials…" />
         ) : error && items.length === 0 ? (
-          <EmptyState
-            icon={<AlertTriangle size={24} />}
-            title="Could not load testimonials"
-            message={error}
-            action={<button type="button" className={styles.btnPrimary} onClick={reload}>Retry</button>}
-          />
+          <EmptyState icon={<AlertTriangle size={24} />} title="Could not load testimonials" message={error} action={<button type="button" className={tw.btnPrimary} onClick={reload}>Retry</button>} />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<Quote size={24} />}
             title="No testimonials yet"
             message="Record guest reviews and assign them to pages like Home."
-            action={
-              <button type="button" className={styles.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
-                <Plus size={15} aria-hidden="true" /> Add testimonial
-              </button>
-            }
+            action={<button type="button" className={tw.btnPrimary} onClick={() => setModal({ mode: 'new' })}><Plus size={15} aria-hidden="true" /> Add testimonial</button>}
           />
         ) : (
-          <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Testimonials">
-            <table className={clsx(styles.table, styles.bookingTable)}>
+          <div className={tw.tableWrap} tabIndex={0} role="region" aria-label="Testimonials">
+            <table className={clsx(tw.table, 'crm-stack-table')}>
               <thead>
                 <tr>
-                  <th>Client</th>
-                  <th>Page</th>
-                  <th>Rating</th>
-                  <th>Review</th>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th className={styles.thRight}>Actions</th>
+                  <th className={tw.th}>Client</th>
+                  <th className={tw.th}>Page</th>
+                  <th className={tw.th}>Rating</th>
+                  <th className={tw.th}>Review</th>
+                  <th className={tw.th}>Date</th>
+                  <th className={tw.th}>Status</th>
+                  <th className={clsx(tw.th, tw.thRight)}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map(item => {
                   const isActive = item.testimonial_status.toLowerCase() === 'active';
                   return (
-                    <tr key={item.id}>
-                      <td data-label="Client"><strong>{item.testimonial_client_name}</strong></td>
-                      <td data-label="Page"><span className={styles.softPill}>{item.testimonial_for || '—'}</span></td>
-                      <td data-label="Rating"><Stars value={item.testimonial_rating} /></td>
-                      <td data-label="Review"><span className={styles.cmsSnippet}>{item.testimonial_description}</span></td>
-                      <td data-label="Date">{formatDate(item.created_at)}</td>
-                      <td data-label="Status">
-                        <button
-                          type="button"
-                          className={styles.statusToggleBtn}
-                          onClick={() => void toggleStatus(item)}
-                          disabled={busyId === item.id}
-                          title="Click to toggle status"
-                        >
+                    <tr key={item.id} className="last:[&>td]:border-b-0">
+                      <td data-label="Client" className={tw.td}><strong className="text-crm-forest-deep">{item.testimonial_client_name}</strong></td>
+                      <td data-label="Page" className={tw.td}><span className={tw.softPill}>{item.testimonial_for || '—'}</span></td>
+                      <td data-label="Rating" className={tw.td}><Stars value={item.testimonial_rating} /></td>
+                      <td data-label="Review" className={tw.td}><span className="line-clamp-2 max-w-[280px] text-[12.5px] text-crm-ink-soft">{item.testimonial_description}</span></td>
+                      <td data-label="Date" className={tw.td}>{formatDate(item.created_at)}</td>
+                      <td data-label="Status" className={tw.td}>
+                        <button type="button" className="cursor-pointer border-0 bg-transparent p-0" onClick={() => void toggleStatus(item)} disabled={busyId === item.id} title="Click to toggle status">
                           <Badge tone={activeStatusTone(item.testimonial_status)}>{isActive ? 'Active' : 'Inactive'}</Badge>
                         </button>
                       </td>
-                      <td className={styles.thRight}>
-                        <div className={styles.eventRowActions}>
-                          <button type="button" className={styles.eventSquareBtn} onClick={() => setViewing(item)} aria-label="View review">
-                            <Eye size={14} />
-                          </button>
-                          <button type="button" className={styles.eventSquareBtn} onClick={() => setModal({ mode: 'edit', id: item.id })} aria-label="Edit review">
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className={clsx(styles.eventSquareBtn, styles.btnDeactivate)}
-                            onClick={() => setPendingDelete(item)}
-                            aria-label="Delete review"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                      <td className={clsx(tw.td, tw.thRight)}>
+                        <div className={tw.rowActions}>
+                          <button type="button" className={tw.squareBtn} onClick={() => setViewing(item)} aria-label="View review"><Eye size={14} /></button>
+                          <button type="button" className={tw.squareBtn} onClick={() => setModal({ mode: 'edit', id: item.id })} aria-label="Edit review"><Pencil size={14} /></button>
+                          <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(item)} aria-label="Delete review"><Trash2 size={14} /></button>
                         </div>
                       </td>
                     </tr>
@@ -267,31 +213,19 @@ export default function CrmTestimonials() {
       </section>
 
       {pagination.total > 0 && (
-        <Pagination
-          page={pagination.currentPage}
-          lastPage={pagination.lastPage}
-          total={pagination.total}
-          from={pagination.from}
-          to={pagination.to}
-          onChange={p => { setLoading(true); setPage(p); }}
-        />
+        <Pagination page={pagination.currentPage} lastPage={pagination.lastPage} total={pagination.total} from={pagination.from} to={pagination.to} onChange={p => { setLoading(true); setPage(p); }} />
       )}
 
       {modal && (
-        <TestimonialFormModal
-          testimonialId={modal.mode === 'edit' ? modal.id : 'new'}
-          pages={pages}
-          onClose={() => setModal(null)}
-          onSaved={() => { setModal(null); reload(); }}
-        />
+        <TestimonialFormModal testimonialId={modal.mode === 'edit' ? modal.id : 'new'} pages={pages} onClose={() => setModal(null)} onSaved={() => { setModal(null); reload(); }} />
       )}
 
       {viewing && (
         <Modal title={viewing.testimonial_client_name} eyebrow={viewing.testimonial_for || 'Review'} size="sm" onClose={() => setViewing(null)}>
-          <div className={styles.modalBody}>
+          <div className={tw.modalBody}>
             <Stars value={viewing.testimonial_rating} />
-            <p className={styles.cmsExcerpt}>“{viewing.testimonial_description}”</p>
-            <small className={styles.mutedText}>Added {formatDate(viewing.created_at)}</small>
+            <p className="m-0 text-sm font-medium leading-relaxed text-crm-ink-soft">“{viewing.testimonial_description}”</p>
+            <small className={tw.mutedText}>Added {formatDate(viewing.created_at)}</small>
           </div>
         </Modal>
       )}
@@ -308,10 +242,6 @@ export default function CrmTestimonials() {
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Testimonial Form Modal (with interactive 5-star selector)                   */
-/* -------------------------------------------------------------------------- */
 
 function TestimonialFormModal({
   testimonialId,
@@ -348,12 +278,8 @@ function TestimonialFormModal({
         setRating(item.testimonial_rating);
         setStatus(item.testimonial_status || 'Active');
       })
-      .catch(err => {
-        if (alive) setError(errorMessage(err, 'Could not load testimonial details.'));
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+      .catch(err => { if (alive) setError(errorMessage(err, 'Could not load testimonial details.')); })
+      .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [testimonialId, isEdit]);
 
@@ -386,45 +312,40 @@ function TestimonialFormModal({
   };
 
   return (
-    <Modal
-      title={isEdit ? 'Edit testimonial' : 'Add testimonial'}
-      eyebrow="Reviews"
-      size="md"
-      onClose={() => { if (!saving) onClose(); }}
-    >
+    <Modal title={isEdit ? 'Edit testimonial' : 'Add testimonial'} eyebrow="Reviews" size="md" onClose={() => { if (!saving) onClose(); }}>
       {loading ? (
-        <div className={styles.modalBody}><LoadingState variant="form" label="Loading testimonial…" /></div>
+        <div className={tw.modalBody}><LoadingState variant="form" label="Loading testimonial…" /></div>
       ) : (
-        <form className={styles.catalogForm} onSubmit={handleSubmit} noValidate>
-          <div className={styles.modalBody}>
-            {error && <div className={styles.formError} role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
+        <form className={tw.catalogForm} onSubmit={handleSubmit} noValidate>
+          <div className={tw.modalBody}>
+            {error && <div className={tw.formError} role="alert"><AlertTriangle size={16} /><span>{error}</span></div>}
 
-            <div className={styles.formGridTwo}>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>Client name <em>*</em></span>
-                <input className={styles.input} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Ananya & Kiran" />
+            <div className={tw.formGridTwo}>
+              <label className={tw.field}>
+                <span className={tw.fieldLabel}>Client name <em className="not-italic text-crm-terracotta">*</em></span>
+                <input className={tw.input} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Ananya & Kiran" />
               </label>
 
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>Target page <em>*</em></span>
+              <label className={tw.field}>
+                <span className={tw.fieldLabel}>Target page <em className="not-italic text-crm-terracotta">*</em></span>
                 {pages.length > 0 ? (
-                  <select className={styles.select} value={pageFor} onChange={e => setPageFor(e.target.value)}>
+                  <select className={tw.select} value={pageFor} onChange={e => setPageFor(e.target.value)}>
                     <option value="">Select target page…</option>
                     {pageFor && !pages.some(p => p.url === pageFor) && <option value={pageFor}>{pageFor}</option>}
                     {pages.map(p => <option key={p.url} value={p.url}>{p.name} ({p.url})</option>)}
                   </select>
                 ) : (
-                  <input className={styles.input} value={pageFor} onChange={e => setPageFor(e.target.value)} placeholder="e.g. home" />
+                  <input className={tw.input} value={pageFor} onChange={e => setPageFor(e.target.value)} placeholder="e.g. home" />
                 )}
               </label>
             </div>
 
-            <div className={styles.starPickerCard}>
-              <div className={styles.fieldLabelRow}>
-                <span className={styles.fieldLabel}>Star rating <em>*</em></span>
-                <span className={styles.softPill}>{RATING_LABELS[hover || rating]}</span>
+            <div className="flex flex-col gap-2.5 rounded-xl border border-crm-line bg-crm-tint p-3.5">
+              <div className={tw.fieldLabelRow}>
+                <span className={tw.fieldLabel}>Star rating <em className="not-italic text-crm-terracotta">*</em></span>
+                <span className={tw.softPill}>{RATING_LABELS[hover || rating]}</span>
               </div>
-              <div className={styles.starPickerRow} role="radiogroup" aria-label="Rating">
+              <div className="flex gap-1.5" role="radiogroup" aria-label="Rating">
                 {[1, 2, 3, 4, 5].map(star => (
                   <button
                     key={star}
@@ -432,29 +353,29 @@ function TestimonialFormModal({
                     role="radio"
                     aria-checked={rating === star}
                     aria-label={`${star} star${star > 1 ? 's' : ''}`}
-                    className={styles.starPickerBtn}
+                    className="cursor-pointer border-0 bg-transparent p-1 transition hover:scale-110"
                     onClick={() => setRating(star)}
                     onMouseEnter={() => setHover(star)}
                     onMouseLeave={() => setHover(0)}
                   >
-                    <Star size={26} className={star <= (hover || rating) ? styles.starFilled : styles.starEmpty} />
+                    <Star size={26} className={star <= (hover || rating) ? 'fill-[#d19b2e] text-[#d19b2e]' : 'text-[#d8d1c2]'} />
                   </button>
                 ))}
               </div>
             </div>
 
-            <label className={styles.field}>
-              <span className={styles.fieldLabelRow}>
-                <span className={styles.fieldLabel}>Review description <em>*</em></span>
-                <small>{description.length} chars</small>
+            <label className={tw.field}>
+              <span className={tw.fieldLabelRow}>
+                <span className={tw.fieldLabel}>Review description <em className="not-italic text-crm-terracotta">*</em></span>
+                <small className="font-medium text-crm-soft">{description.length} chars</small>
               </span>
-              <textarea className={styles.textarea} rows={4} value={description} onChange={e => setDescription(e.target.value)} placeholder="Write the guest's review…" />
+              <textarea className={tw.textarea} rows={4} value={description} onChange={e => setDescription(e.target.value)} placeholder="Write the guest's review…" />
             </label>
 
             {isEdit && (
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>Publication status</span>
-                <select className={styles.select} value={status} onChange={e => setStatus(e.target.value)}>
+              <label className={tw.field}>
+                <span className={tw.fieldLabel}>Publication status</span>
+                <select className={tw.select} value={status} onChange={e => setStatus(e.target.value)}>
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
                 </select>
@@ -462,11 +383,11 @@ function TestimonialFormModal({
             )}
           </div>
 
-          <div className={styles.modalFooter}>
-            <span className={styles.modalFootNote}>Active reviews appear on their assigned website page.</span>
-            <div className={styles.modalFootActions}>
-              <button type="button" className={styles.btnGhost} onClick={onClose} disabled={saving}>Cancel</button>
-              <button type="submit" className={styles.btnPrimary} disabled={saving}>
+          <div className={tw.modalFooter}>
+            <span className={tw.modalFootNote}>Active reviews appear on their assigned website page.</span>
+            <div className={tw.modalFootActions}>
+              <button type="button" className={tw.btnGhost} onClick={onClose} disabled={saving}>Cancel</button>
+              <button type="submit" className={tw.btnPrimary} disabled={saving}>
                 {saving && <Spinner size={15} />}
                 {saving ? 'Saving…' : isEdit ? 'Update review' : 'Save testimonial'}
               </button>
