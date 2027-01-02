@@ -23,6 +23,7 @@ import {
   getActiveTemplates,
   getPipeline,
   getPipelinesPage,
+  getTemplatesPage,
   updatePipeline,
   updatePipelineStatus,
   type PipelineRecord,
@@ -49,7 +50,7 @@ const EMPTY_PAGE: PaginationMeta = { currentPage: 1, lastPage: 1, perPage: 10, t
 
 function delayLabel(value: number): string {
   if (!value || value <= 0) return 'Immediate';
-  return `${value} ${value === 1 ? 'unit' : 'units'} later`;
+  return `${value} ${value === 1 ? 'day' : 'days'} later`;
 }
 
 export default function CrmPipelines() {
@@ -72,7 +73,12 @@ export default function CrmPipelines() {
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    void getActiveTemplates('WhatsApp').then(setTemplates).catch(() => { /* non-fatal */ });
+    void getTemplatesPage({ type: 'WhatsApp', status: 'Active', perPage: 100 })
+      .then(res => {
+        if (res.items.length > 0) setTemplates(res.items);
+        else return getActiveTemplates('WhatsApp').then(setTemplates);
+      })
+      .catch(() => getActiveTemplates('WhatsApp').then(setTemplates).catch(() => { /* non-fatal */ }));
   }, []);
 
   useEffect(() => {
@@ -90,7 +96,15 @@ export default function CrmPipelines() {
   }, [page, debouncedSearch, statusFilter, refreshTick]);
 
   const reload = () => { setLoading(true); setRefreshTick(t => t + 1); };
-  const templateMap = useMemo(() => new Map(templates.map(t => [String(t.id), t.template_name])), [templates]);
+  const templateMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of templates) {
+      if (t.template_id) map.set(t.template_id, t.template_name);
+      map.set(t.template_name, t.template_name);
+      map.set(String(t.id), t.template_name);
+    }
+    return map;
+  }, [templates]);
 
   const toggleStatus = async (item: PipelineRecord) => {
     if (busyId !== null) return;
@@ -208,6 +222,7 @@ export default function CrmPipelines() {
               <tbody>
                 {items.map(item => {
                   const isActive = item.pipeline_status.toLowerCase() === 'active';
+                  const stageCount = item.subs.length || item.subsCount || 0;
                   return (
                     <tr key={item.id} className="last:[&>td]:border-b-0">
                       <td data-label="Pipeline" className={tw.td}>
@@ -219,7 +234,7 @@ export default function CrmPipelines() {
                         </div>
                       </td>
                       <td data-label="Steps" className={tw.td}>
-                        <span className={tw.softPill}>{item.subs.length} {item.subs.length === 1 ? 'stage' : 'stages'}</span>
+                        <span className={tw.softPill}>{stageCount} {stageCount === 1 ? 'stage' : 'stages'}</span>
                       </td>
                       <td data-label="Status" className={tw.td}>
                         <button type="button" className="cursor-pointer border-0 bg-transparent p-0" onClick={() => void toggleStatus(item)} disabled={busyId === item.id} title="Click to toggle status">
@@ -353,9 +368,9 @@ function PipelineFormModal({
   }, [pipelineId, isEdit]);
 
   const templateOptions = useMemo(() => templates.map(t => ({
-    value: String(t.id),
+    value: t.template_id || t.template_name || String(t.id),
     label: t.template_name,
-    sub: t.template_id ? `ID: ${t.template_id}` : undefined,
+    sub: t.template_id ? `Template ID: ${t.template_id}` : `#${t.id}`,
   })), [templates]);
 
   const updateStep = (key: string, patch: Partial<PipelineSubRecord>) => {
@@ -494,7 +509,7 @@ function PipelineFormModal({
                         <input className={tw.input} value={step.pipeline_sub_name} onChange={e => updateStep(step.key, { pipeline_sub_name: e.target.value })} placeholder="Step title" />
                       </label>
                       <label className={tw.field}>
-                        <span className={tw.fieldLabel}>Delay (0 = Immediate)</span>
+                        <span className={tw.fieldLabel}>Delay in days (0 = Immediate)</span>
                         <input className={tw.input} type="number" min={0} value={step.pipeline_sub_time} onChange={e => updateStep(step.key, { pipeline_sub_time: Math.max(0, Number(e.target.value) || 0) })} />
                       </label>
                       <div className={clsx(tw.field, tw.fieldFull)}>

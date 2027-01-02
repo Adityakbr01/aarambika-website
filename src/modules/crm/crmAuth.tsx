@@ -19,8 +19,8 @@ export function CrmAuthProvider({ user, children }: { user: CrmUser; children: R
     const rawRole = user.role !== undefined ? Number(user.role) : NaN;
     const userType = typeof user.userType === 'number' && Number.isFinite(user.userType)
       ? user.userType
-      : (rawRole === 1 || rawRole === 2 ? rawRole : 2);
-    const isAdmin = userType === 2;
+      : (Number.isFinite(rawRole) && rawRole > 0 ? rawRole : 2);
+    const isAdmin = userType >= 2;
     const isUser = userType === 1;
     const hasEmail = user.isEmail !== undefined ? user.isEmail : true;
     const hasWhatsApp = user.isWhatsApp !== undefined ? user.isWhatsApp : true;

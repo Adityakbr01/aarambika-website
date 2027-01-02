@@ -105,11 +105,17 @@ function CrmWorkspace() {
   }, [token, newBookingModal]);
 
   /* Enforce RBAC & channel permissions when resolving route. */
-  const authSnapshot = useMemo(() => ({
-    isAdmin: (user?.userType ?? (user?.role === '1' ? 1 : 2)) === 2,
-    hasEmail: user?.isEmail !== undefined ? user.isEmail : true,
-    hasWhatsApp: user?.isWhatsApp !== undefined ? user.isWhatsApp : true,
-  }), [user?.userType, user?.role, user?.isEmail, user?.isWhatsApp]);
+  const authSnapshot = useMemo(() => {
+    const rawRole = user?.role !== undefined ? Number(user.role) : NaN;
+    const userType = typeof user?.userType === 'number' && Number.isFinite(user.userType)
+      ? user.userType
+      : (Number.isFinite(rawRole) && rawRole > 0 ? rawRole : 2);
+    return {
+      isAdmin: userType >= 2,
+      hasEmail: user?.isEmail !== undefined ? user.isEmail : true,
+      hasWhatsApp: user?.isWhatsApp !== undefined ? user.isWhatsApp : true,
+    };
+  }, [user?.userType, user?.role, user?.isEmail, user?.isWhatsApp]);
 
   /* Reject expired stored tokens returned with token_expires_at. */
   useEffect(() => {

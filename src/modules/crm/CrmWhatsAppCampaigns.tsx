@@ -120,7 +120,13 @@ export default function CrmWhatsAppCampaigns() {
     setViewing(item);
     try {
       const fresh = await getWhatsAppCampaign(item.id);
-      setViewing(fresh);
+      setViewing({
+        ...fresh,
+        whats_app_campaign_name: /^Campaign #\d+$/.test(fresh.whats_app_campaign_name) && item.whats_app_campaign_name
+          ? item.whats_app_campaign_name
+          : fresh.whats_app_campaign_name,
+        pipeline_name: fresh.pipeline_name || item.pipeline_name,
+      });
     } catch { /* keep snapshot */ }
   };
 

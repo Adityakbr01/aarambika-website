@@ -2,7 +2,7 @@
 
 > [!IMPORTANT]
 > **Target Project:** `d:\JOB_PROJECTS\aarambika-website` (`src/modules/crm/`). `D:\JOB_PROJECTS\vv-studio-website` has no admin panel.
-> **Updated after Phases 1–5 implementation & verification (2027-01-02):** Frontend parity is implemented and verified (`tsc -b && vite build` `EXIT=0`, `oxlint` `0 errors / 27 pre-existing warnings`, Playwright QA `15/15 checks passed`, `0` console/page errors, `0` desktop/mobile overflows). All campaign tests used intercepted/sandbox mocks with zero live Email or WhatsApp broadcasts.
+> **Updated after Live Chrome DevTools E2E Testing (2027-01-02):** Full live API testing completed against `https://aarambika.com/crmapi/public/api` on `http://localhost:5173`. All campaign tests used `QA_ZERO_CONTACT_GROUP` (0 contacts), future date `2028-12-30`, and `Hold` status — zero real Email or WhatsApp messages were sent.
 
 **Status Classifications:**
 - **Fully implemented** — Feature works end-to-end with verified parity (or superior target UX).
@@ -45,44 +45,47 @@
 | **WhatsApp Campaigns** | `/whatsapp-campaign` (`isAdmin && hasWhatsApp`): CRUD, pipeline, groups, holiday rule, status, view modal w/ `subs[]` delete | **Fully implemented** *(Sandbox-tested)* | Outbound WA dispatch is backend-owned; tested with intercepted mocks (zero live sends) | Added `CrmWhatsAppCampaigns.tsx` (`/crm/whatsapp-campaigns`) w/ `WhatsAppCampaignViewModal` & `deleteWhatsAppCampaignSub` | Done |
 | **Reports / Downloads** | `/downloads` (`GET /getEnquiryReport`): live on-screen Enquiry Report table, UTM search & CSV export | **Fully implemented** | None (Booking Report tab preserved) | Added `Booking report` / `Enquiry report & downloads` tabs in `CrmReports.tsx` w/ live UTM table & CSV export | Done |
 | **Static Page APIs** | `pageOneApi.js` / `pageTwoApi.js` `getByUrl` & `update` | **Partially implemented** | Read-only lists used in FAQs/Testimonials dropdowns; edit UI unused in source too | Kept lean per Ponytail minimalism | Low |
-| **Venue Bookings Report** | *(Target-only)* `POST /getBookingReport` | **Implemented but not functional** *(Backend-blocked)* | Live backend throws `500 SQLSTATE[42S22]` (`booking_payment.booking_from_date`); UI falls back cleanly to live bookings | Fallback verified | Backend |
+| **Venue Bookings Report** | *(Target-only)* `POST /getBookingReport` | **Fully implemented** *(Verified live)* | Live backend **fixed** (`200 OK`, returned live booking `#2` `"Quick Bihar"` with no fallback needed) | Verified in `CrmReports.tsx` | Done |
 | **Booking Time Delete** | *(Target-only)* `DELETE /delete-booking-time/{id}` | **Implemented but not functional** *(Backend-blocked)* | Live backend throws `500 BookingController::deleteSub()` undefined (no booking delete button by design) | Escalated to backend team | Backend |
 
 ### Updated Summary Counts (31 Audited Rows)
-- **Fully implemented:** **25** (all core CMS, growth, RBAC, channel gating, shared UI, and marketing/campaign modules)
+- **Fully implemented:** **26** (all core CMS, growth, RBAC, channel gating, shared UI, venue reports, and marketing/campaign modules)
 - **Partially implemented:** **1** (`pageOne`/`pageTwo` update wrappers — unused in source UI too)
-- **Implemented but not functional (backend-blocked):** **3** (`Company Profile Save`, `Venue Bookings Report SQL`, `Booking Time Delete`)
+- **Implemented but not functional (backend-blocked):** **2** (`Company Profile Save`, `Booking Time Delete`)
 - **Missing *(intentionally skipped)*:** **2** (`panel-fetch-dotenv` hash, `crypto-js` client obfuscation — hardcoded source secret avoided)
 
-*Check: 25 + 1 + 3 + 2 = 31 rows.*
+*Check: 26 + 1 + 2 + 2 = 31 rows.*
 
 ---
 
-## 2. Verification Summary (2027-01-02)
+## 2. Live Verification & Bugs Fixed (2027-01-02)
 
-- **Build & Typecheck:** `npm run build` (`tsc -b && vite build`) → **`EXIT=0`** (clean bundle, `CrmApp` chunk built, `CrmApp.css` `4.16 kB`)
-- **Lint:** `npm run lint` (`oxlint`) → **`0` errors**, `27` pre-existing warnings across `93` files (0 new warnings from all new files)
-- **Sitemap Rule:** Confirmed zero sitemap files in `public/` or `dist/`
-- **Playwright End-to-End QA (`qa-parity.mjs`, intercepted sandbox mocks — zero live Email/WhatsApp sends):**
-  - `all17RoutesLoaded`: **true**
-  - `dashboardSummaryWired`: **true**
-  - `enquiriesUtmVisible`: **true**
-  - `reportsEnquiryTabWorks`: **true**
-  - `blogPreviewSanitized`: **true** (`<script>` stripped, `window.__xss` stayed `false`)
-  - `blogTipTapWorks`: **true** (`.ProseMirror` + HTML source toggle)
-  - `templateMobilePreview`: **true** (`iframe[sandbox=""]`, `templateMobileWidth: 375`)
-  - `contactImportModalOpens`: **true**
-  - `emailCampaignSubDeleteWorks`: **true** (`DELETE /emailcampaign-deleteSub/301`)
-  - `whatsappCampaignSubDeleteWorks`: **true** (`DELETE /whatsappcampaign-deleteSub/501`)
-  - `holidayBadgesWork`: **true** (`Today`, `Upcoming`, `Past`)
-  - `sidebarCollapseAndLogoutDialog`: **true**
-  - `rbacUser1BlocksMarketingAndDelete`: **true** (`userType: 1` redirected from `/crm/email-campaigns`, Marketing section hidden, Delete button hidden)
-  - `channelGatingEmailOff`: **true** (`isEmail: false` hid Newsletter & Email campaigns while keeping WhatsApp campaigns)
-  - `noSitemapFiles`: **true**
-  - `errors`: **`[]`** · `overflows`: **`[]`** (desktop `1440×900`, laptop `1280×720`, mobile `390×844`)
+### Frontend Bugs Caught & Fixed During Live Testing
+1. **RBAC `user_type: 3` lockout (`crmAuth.tsx`, `CrmApp.tsx`):** Live `superadmin` login returned `user_type: 3`, hiding the entire Marketing section. Updated guards from `=== 2` to `>= 2`.
+2. **Template HTML Preview (`CrmTemplates.tsx`):** List endpoint `GET /template` omits `template_design`; added `TemplatePreviewModal` to fetch `GET /template/{id}` before rendering sandboxed `<iframe sandbox="">` (live verified `375px` mobile toggle, `<script>` stripped, `xssTriggered: false`).
+3. **Pipeline Template Reference & Count (`CrmPipelines.tsx`, `crmMarketingApi.ts`):** Aarambika's `POST /pipeline` validates `pipeline_sub_template_id` against `templates.template_id` (not `id` or `template_name`), and `GET /activeTemplates/WhatsApp` omits `template_id`. Loaded active WhatsApp templates via `GET /template?type=WhatsApp&status=Active&per_page=100`, sent `template_id`, displayed `subs_count` in list rows, and changed delay label to days.
+4. **WhatsApp Campaign View Modal Title (`CrmWhatsAppCampaigns.tsx`):** `GET /whatsappcampaign/{id}` omits `whats_app_campaign_name`; preserved the row's campaign name and pipeline name when merging detail data.
 
-## 3. Remaining External Backend Actions (Laravel Team)
-1. Enable a company update endpoint (currently `404` on `/company` and `/panel-update-company`) so `Settings → Venue details` can save edits.
-2. Fix `POST /getBookingReport` (`SQLSTATE[42S22]: Unknown column 'booking_from_date' in 'booking_payment'`).
-3. Fix `DELETE /delete-booking-time/{id}` (`Call to undefined method BookingController::deleteSub()`).
-4. Verify in staging (with non-sending SMTP/WhatsApp credentials): `POST /contactimport` (`upload_file`), `assets/import/contact_formate.xlsx`, and live campaign `subs[]` generation/holiday blackout scheduler.
+### Live Route & CRUD Results (`http://localhost:5173/crm/*`)
+- **Auth & Settings:** Login/logout confirm dialog verified; `GET /panel-fetch-profile` & `GET /getCompany` returned `200 OK`; `Venue details` Save stays disabled (`company` update endpoint `404`).
+- **Venue & Reports:** All 21 CRM routes loaded `200 OK`; Booking `#2` detail confirmed no Delete button; Calendar Week/Month toggle worked; Enquiries `Convert to booking` prefill worked; `POST /getBookingReport` **`200 OK`** (live booking `#2`); `GET /getEnquiryReport` **`200 OK`** (2 live records).
+- **Content:** `Categories` `PATCH /categorys/1/status` **`200 OK`** (toggled & restored); `Gallery` multi-file upload modal validation passed; `Blogs` TipTap v3 + HTML toggle + XSS preview passed; `Clients` empty-name validation passed; `FAQs` full `POST`/`GET`/`PUT`/`PATCH`/`DELETE /faq/2` **`200 OK`** (hard-deleted); `Testimonials` full `POST`/`GET`/`POST _method=PUT`/`PATCH`/`DELETE /testimonial/2` **`200 OK`** (hard-deleted); `Newsletter` `GET` **`200 OK`**.
+- **Marketing (zero real broadcasts):** `Groups` `POST`/`PUT`/`PATCH` **`200 OK`**; `Contacts` import modal rejected `.txt`, `contact_formate.xlsx` verified **`200 OK`** (`8745 bytes`), required group + `422` email domain validation verified, `POST`/`GET`/`PUT`/`PATCH` **`200 OK`**; `Holidays` `POST`/`DELETE /holiday/1` **`200 OK`** (hard-deleted); `Templates` Email + WhatsApp `POST`/`GET`/`PATCH` **`200 OK`**, sandboxed preview verified; `Pipelines` `POST`/`GET`/`PUT`/`PATCH`/`DELETE /pipeline-deleteSub/1` **`200 OK`**; `Email campaigns` `POST`/`GET /emailcampaign/1`/`PATCH` **`200 OK`** (detail route verified); `WhatsApp campaigns` `POST`/`GET /whatsappcampaign/1`/`PATCH` **`200 OK`** (view modal verified).
+
+### Note on Deactivated Test Rows Remaining on Server
+Because the controllers below lack `destroy()`, our `deleteOrDeactivate()` fallback cleanly deactivated these temporary test records (zero contacts in `QA_ZERO_CONTACT_GROUP`, zero recipients in both Hold campaigns, future date `2028-12-30`):
+- `contact #1` (`QA Dummy Contact Edited`, `Inactive`, `qa-test@example.com`)
+- `group #1` (`QA_TEST_EMPTY_GROUP_EDITED`, `Inactive`) and `group #2` (`QA_ZERO_CONTACT_GROUP`, `Inactive`)
+- `template #1` (`QA_TEST_EMAIL_TPL`, `Inactive`) and `template #2` (`QA_TEST_WA_TPL`, `Inactive`)
+- `pipeline #1` (`QA_TEST_PIPELINE`, `Inactive`, 1 stage remaining after `pipeline-deleteSub/1`)
+- `emailcampaign #1` (`QA_TEST_EMAIL_CAMP_HOLD`, `Hold`, 0 recipients)
+- `whatsappcampaign #1` (`QA_TEST_WA_CAMP_HOLD`, `Hold`, 0 recipients)
+
+### Remaining External Backend Actions & Security Notes (Laravel Team)
+1. **Security:** `POST /panel-login` returns plaintext `cpassword` and `company_detils.whats_app_key` in the JSON response — strip both immediately on the backend.
+2. **Broken Asset:** `https://aarambika.com/crmapi/public/assets/images/company_images/logo.webp` returns `404 Not Found` (`application/json`), triggering `net::ERR_BLOCKED_BY_ORB` in Chrome. Upload `logo.webp` or update `company_logo`.
+3. **Missing `destroy()` methods (`500`):** Implement `destroy()` on `ContactController`, `GroupController`, `TemplateController`, `PipelineController`, `EmailCampaignController`, `WhatsAppCampaignController` (plus previously noted `HallController`, `FunctionController`, `BlogController`, `CategoryController`).
+4. **Missing `update()` methods (`500`):** `EmailCampaignController::update()` throws `500`; `HolidayController::update()` throws `500` (same-date edit hits `422 "Date is already Exist."` on fallback); `holiday_name` is ignored on create.
+5. **Campaign initial status:** Both `POST /emailcampaign` and `POST /whatsappcampaign` ignore `"Hold"` on creation and initialize campaigns as `"Pending"`.
+6. **List/detail payload omission:** Both `GET /whatsappcampaign` and `GET /whatsappcampaign/{id}` omit `whats_app_campaign_name` (UI falls back to `Campaign #{id}`).
+7. **Other backend gaps:** Enable a company update endpoint (`/company` / `/panel-update-company` currently `404`), fix `BookingController::deleteSub()` (`DELETE /delete-booking-time/{id}`), and investigate intermittent `net::ERR_TIMED_OUT` / `Connection reset` latency spikes on `aarambika.com`.

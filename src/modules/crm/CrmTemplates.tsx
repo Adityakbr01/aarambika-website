@@ -265,43 +265,11 @@ export default function CrmTemplates() {
       )}
 
       {viewing && (
-        <Modal title={viewing.template_name} eyebrow={`${viewing.template_type} template`} size="lg" onClose={() => setViewing(null)}>
-          <div className={tw.modalBody}>
-            {viewing.template_type === 'Email' ? (
-              <>
-                {viewing.template_url && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-crm-line bg-crm-tint px-3.5 py-2.5 text-xs">
-                    <span className="truncate font-mono text-crm-ink-soft">{viewing.template_url}</span>
-                    {/^https?:\/\//i.test(viewing.template_url) && (
-                      <a href={viewing.template_url} target="_blank" rel="noopener noreferrer" className={tw.textLink}>
-                        Open webview <ExternalLink size={12} aria-hidden="true" />
-                      </a>
-                    )}
-                  </div>
-                )}
-                {viewing.template_design ? (
-                  <HtmlTemplatePreview html={viewing.template_design} title={viewing.template_name} />
-                ) : (
-                  <p className={tw.mutedText}>No HTML markup stored for this email template.</p>
-                )}
-              </>
-            ) : (
-              <div className="flex flex-col gap-3 rounded-xl border border-[#c8decb] bg-[#ebf4ec] p-4">
-                <span className="text-xs font-bold uppercase tracking-[0.1em] text-crm-booked">Approved WhatsApp template ID</span>
-                <code className="font-mono text-base font-bold text-crm-forest-deep">{viewing.template_id || viewing.template_name}</code>
-                <p className="m-0 text-xs text-crm-ink-soft">Template copy is managed directly inside your WhatsApp Business provider using this identifier.</p>
-              </div>
-            )}
-          </div>
-          <div className={tw.modalFooter}>
-            <div className={tw.modalFootActions}>
-              <button type="button" className={tw.btnGhost} onClick={() => setViewing(null)}>Close</button>
-              <button type="button" className={tw.btnPrimary} onClick={() => { const id = viewing.id; setViewing(null); setModal({ mode: 'edit', id }); }}>
-                <Pencil size={14} aria-hidden="true" /> Edit template
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <TemplatePreviewModal
+          template={viewing}
+          onClose={() => setViewing(null)}
+          onEdit={() => { const id = viewing.id; setViewing(null); setModal({ mode: 'edit', id }); }}
+        />
       )}
 
       <ConfirmDialog
@@ -314,6 +282,87 @@ export default function CrmTemplates() {
         onClose={() => { if (!deleting) setPendingDelete(null); }}
       />
     </div>
+  );
+}
+
+function TemplatePreviewModal({
+  template,
+  onClose,
+  onEdit,
+}: {
+  template: TemplateRecord;
+  onClose: () => void;
+  onEdit: () => void;
+}) {
+  const [detail, setDetail] = useState<TemplateRecord>(template);
+  const [loading, setLoading] = useState(template.template_type === 'Email' && !template.template_design);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (template.template_type !== 'Email') return;
+    let alive = true;
+    getTemplate(template.id)
+      .then(full => {
+        if (!alive) return;
+        setDetail(full);
+        setError('');
+      })
+      .catch(err => {
+        if (alive && !template.template_design) {
+          setError(errorMessage(err, 'Could not load template preview.'));
+        }
+      })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [template.id, template.template_type, template.template_design]);
+
+  return (
+    <Modal title={detail.template_name} eyebrow={`${detail.template_type} template`} size="lg" onClose={onClose}>
+      <div className={tw.modalBody}>
+        {detail.template_type === 'Email' ? (
+          loading ? (
+            <LoadingState variant="form" label="Loading template preview…" />
+          ) : error ? (
+            <div className={tw.formError} role="alert">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          ) : (
+            <>
+              {detail.template_url && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-crm-line bg-crm-tint px-3.5 py-2.5 text-xs">
+                  <span className="truncate font-mono text-crm-ink-soft">{detail.template_url}</span>
+                  {/^https?:\/\//i.test(detail.template_url) && (
+                    <a href={detail.template_url} target="_blank" rel="noopener noreferrer" className={tw.textLink}>
+                      Open webview <ExternalLink size={12} aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              )}
+              {detail.template_design ? (
+                <HtmlTemplatePreview html={detail.template_design} title={detail.template_name} />
+              ) : (
+                <p className={tw.mutedText}>No HTML markup stored for this email template.</p>
+              )}
+            </>
+          )
+        ) : (
+          <div className="flex flex-col gap-3 rounded-xl border border-[#c8decb] bg-[#ebf4ec] p-4">
+            <span className="text-xs font-bold uppercase tracking-[0.1em] text-crm-booked">Approved WhatsApp template ID</span>
+            <code className="font-mono text-base font-bold text-crm-forest-deep">{detail.template_id || detail.template_name}</code>
+            <p className="m-0 text-xs text-crm-ink-soft">Template copy is managed directly inside your WhatsApp Business provider using this identifier.</p>
+          </div>
+        )}
+      </div>
+      <div className={tw.modalFooter}>
+        <div className={tw.modalFootActions}>
+          <button type="button" className={tw.btnGhost} onClick={onClose}>Close</button>
+          <button type="button" className={tw.btnPrimary} onClick={onEdit}>
+            <Pencil size={14} aria-hidden="true" /> Edit template
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

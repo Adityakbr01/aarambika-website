@@ -196,8 +196,18 @@ export async function loginCrm(username: string, password: string): Promise<Logi
     }
     return '';
   };
-  const name = pick(info?.name, info?.full_name, info?.username, info?.user_name, info?.email) || 'Administrator';
   const nestedUser = asRecord(info?.user) || asRecord(data?.user) || asRecord(root.user);
+  const name = pick(
+    nestedUser?.name,
+    nestedUser?.full_name,
+    info?.name,
+    info?.full_name,
+    nestedUser?.username,
+    info?.username,
+    info?.user_name,
+    nestedUser?.email,
+    info?.email,
+  ) || 'Administrator';
   const candidates = [
     root,
     data,

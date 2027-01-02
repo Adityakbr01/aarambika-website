@@ -517,6 +517,7 @@ export type PipelineRecord = {
   pipeline_name: string;
   pipeline_status: string;
   subs: PipelineSubRecord[];
+  subsCount?: number;
   created_at: string;
 };
 
@@ -542,11 +543,13 @@ function normalizePipeline(res: unknown, value: unknown): PipelineRecord | null 
       pipeline_sub_status: (st === 'inactive' || s.pipeline_sub_status === 0 || s.pipeline_sub_status === '0' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
     };
   });
+  const rawCount = Number(r.subs_count ?? r.pipeline_subs_count);
   return {
     id: Number.isFinite(id) ? id : 0,
     pipeline_name: strFrom(r, 'pipeline_name', 'name', 'title') || `Pipeline #${id || ''}`.trim(),
     pipeline_status: strFrom(r, 'pipeline_status', 'status') || 'Active',
     subs,
+    subsCount: Number.isFinite(rawCount) && rawCount >= 0 ? rawCount : undefined,
     created_at: strFrom(r, 'created_at', 'date'),
   };
 }
