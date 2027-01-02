@@ -509,7 +509,7 @@ function BlogFormModal({
       onClose={() => { if (!saving) onClose(); }}
     >
       {loading ? (
-        <div className={styles.modalBody}><LoadingState label="Loading article…" /></div>
+        <div className={styles.modalBody}><LoadingState variant="form" label="Loading article…" /></div>
       ) : (
         <form className={styles.catalogForm} onSubmit={handleSubmit} noValidate>
           <div className={styles.modalBody}>

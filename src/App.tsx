@@ -28,7 +28,11 @@ function WebsiteApp() {
 
 export default function App() {
   if (isCrmPath()) {
-    return <Suspense fallback={<div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f4f1ea', color: '#153e2f', fontFamily: 'sans-serif' }}>Loading workspace…</div>}><CrmApp /></Suspense>
+    return (
+      <Suspense fallback={<div style={{ minHeight: '100vh', background: '#f6f4ef' }} />}>
+        <CrmApp />
+      </Suspense>
+    )
   }
 
   return <SiteDataProvider><WebsiteApp /></SiteDataProvider>

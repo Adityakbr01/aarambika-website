@@ -218,7 +218,7 @@ export default function CrmSettings({
 
       {tab === 'venue' && (
         <section className={clsx(styles.card, styles.settingsCard)}>
-          {companyLoading ? <LoadingState label="Loading venue details…" /> : (
+          {companyLoading ? <LoadingState variant="form" label="Loading venue details…" /> : (
             <form onSubmit={saveCompany} className={styles.settingsForm}>
               {companyError && (
                 <div className={styles.formError} role="alert">
@@ -285,7 +285,7 @@ export default function CrmSettings({
 
       {tab === 'profile' && (
         <section className={clsx(styles.card, styles.settingsCard)}>
-          {profileLoading ? <LoadingState label="Loading profile…" /> : (
+          {profileLoading ? <LoadingState variant="form" label="Loading profile…" /> : (
             <form onSubmit={saveProfile} className={styles.settingsForm}>
               {profileError && (
                 <div className={styles.formError} role="alert">

@@ -251,7 +251,7 @@ export default function CrmEnquiries({
       </section>
 
       {loading ? (
-        <section className={styles.card}><LoadingState label="Loading enquiries…" /></section>
+        <section className={styles.card}><LoadingState variant="split" label="Loading enquiries…" /></section>
       ) : error && enquiries.length === 0 ? (
         <section className={styles.card}>
           <EmptyState

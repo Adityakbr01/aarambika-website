@@ -38,7 +38,7 @@ import {
   todayISO,
   type BookingStatusKey,
 } from './crmUtils';
-import { Badge, EmptyState, Spinner } from './crmUi';
+import { Badge, EmptyState, LoadingState, Spinner } from './crmUi';
 import type { CrmNavigate } from './crmNav';
 import styles from './Crm.module.css';
 
@@ -228,7 +228,7 @@ export default function CrmDashboard({
                 <small>Events on date</small>
                 <CalendarDays size={16} aria-hidden="true" />
               </span>
-              <strong>{loading ? '—' : dayBookings.length}</strong>
+              <strong>{loading ? <span className={styles.skel} style={{ width: 44, height: 28 }} aria-hidden="true" /> : dayBookings.length}</strong>
               <span className={styles.kpiMeta}>{selectedDate === today ? 'Scheduled today' : formatLongDate(selectedDate)}</span>
             </button>
 
@@ -237,7 +237,7 @@ export default function CrmDashboard({
                 <small>Areas in use</small>
                 <Layers size={16} aria-hidden="true" />
               </span>
-              <strong>{loading ? '—' : areasInUse}</strong>
+              <strong>{loading ? <span className={styles.skel} style={{ width: 44, height: 28 }} aria-hidden="true" /> : areasInUse}</strong>
               <span className={styles.kpiMeta}>of {activeHalls.length || 0} active venue areas</span>
             </button>
 
@@ -246,7 +246,7 @@ export default function CrmDashboard({
                 <small>Areas free</small>
                 <CheckCircle2 size={16} aria-hidden="true" />
               </span>
-              <strong>{loading ? '—' : areasFree}</strong>
+              <strong>{loading ? <span className={styles.skel} style={{ width: 44, height: 28 }} aria-hidden="true" /> : areasFree}</strong>
               <span className={styles.kpiMeta}>Available for new bookings</span>
             </button>
 
@@ -255,7 +255,7 @@ export default function CrmDashboard({
                 <small>Active booking value</small>
                 <IndianRupee size={16} aria-hidden="true" />
               </span>
-              <strong title={formatMoney(statusCounts.value)}>{loading ? '—' : formatCompactMoney(statusCounts.value)}</strong>
+              <strong title={formatMoney(statusCounts.value)}>{loading ? <span className={styles.skel} style={{ width: 88, height: 28 }} aria-hidden="true" /> : formatCompactMoney(statusCounts.value)}</strong>
               <span className={styles.kpiMeta}>{statusCounts.counts.Confirmed} confirmed · {statusCounts.counts.Pending} pending</span>
             </button>
           </section>
@@ -275,7 +275,11 @@ export default function CrmDashboard({
 
               {/* Area status badges cleanly arranged OUTSIDE the illustration — zero overlap */}
               <div className={styles.estateChipBar} role="list" aria-label="Area availability badges">
-                {activeHalls.map(hall => {
+                {loading && activeHalls.length === 0
+                  ? [0, 1, 2, 3, 4].map(i => (
+                    <span key={i} className={clsx(styles.skel, styles.skelPill)} style={{ width: i % 2 === 0 ? 124 : 104 }} aria-hidden="true" />
+                  ))
+                  : activeHalls.map(hall => {
                   const isBooked = bookedHallIds.has(String(hall.id));
                   const matched = dayBookings.find(b => b.booking_hall_ids.includes(String(hall.id)));
                   return (
@@ -315,7 +319,7 @@ export default function CrmDashboard({
               </header>
 
               {loading ? (
-                <div className={styles.railLoading}><Spinner size={20} /> Loading schedule…</div>
+                <LoadingState variant="rail" label="Loading schedule…" />
               ) : dayBookings.length === 0 ? (
                 <div className={styles.scheduleEmpty}>
                   <CalendarDays size={26} strokeWidth={1.4} aria-hidden="true" />

@@ -419,7 +419,7 @@ function FaqFormModal({
         onClose={() => { if (!saving && !deletingSub) onClose(); }}
       >
         {loading ? (
-          <div className={styles.modalBody}><LoadingState label="Loading FAQ group…" /></div>
+          <div className={styles.modalBody}><LoadingState variant="form" label="Loading FAQ group…" /></div>
         ) : (
           <form className={styles.catalogForm} onSubmit={handleSubmit} noValidate>
             <div className={styles.modalBody}>

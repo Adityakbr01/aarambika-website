@@ -253,13 +253,13 @@ export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocu
             </button>
           </div>
         </div>
-        <div className={styles.eventsHeroArtBox} aria-hidden="true">
+        <div className={styles.eventsHeroArtBox+" bg-transparent!"} aria-hidden="true">
           <img src="/images/crm/events-areas-banner.webp" alt="" className={styles.eventsHeroArt} />
         </div>
       </header>
 
       {loading ? (
-        <section className={styles.card}><LoadingState label="Loading events & areas…" /></section>
+        <section className={styles.card}><LoadingState variant="cards" label="Loading events & areas…" /></section>
       ) : error ? (
         <section className={styles.card}>
           <EmptyState
@@ -649,7 +649,7 @@ function CatalogFormModal({
       >
         {initialLoading ? (
           <div className={styles.modalBody}>
-            <LoadingState label="Loading details…" />
+            <LoadingState variant="form" label="Loading details…" />
           </div>
         ) : loadError ? (
           <div className={styles.modalBody}>

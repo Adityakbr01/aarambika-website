@@ -201,7 +201,7 @@ export default function CrmCalendar({
 
       {loading ? (
         <section className={clsx(styles.card, styles.calCard)}>
-          <LoadingState label="Loading booking calendar…" />
+          <LoadingState variant="calendar" label="Loading booking calendar…" />
         </section>
       ) : error ? (
         <section className={clsx(styles.card, styles.calCard)}>

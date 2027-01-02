@@ -88,6 +88,7 @@
 @keyframes crmRise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes crmBarRise { from { transform: scaleY(0.08); opacity: 0.4; } to { transform: scaleY(1); opacity: 1; } }
 @keyframes crmToastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes crmShimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 /* ==========================================================================
    Typography & Shared Heading Helpers
@@ -1865,8 +1866,39 @@
 .badge_info { background: #e3ebe7; color: #36564a; }
 .badge_neutral { background: #eeeadf; color: #5b574f; }
 
-.loadingState { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 52px 24px; color: var(--c-muted); font-weight: 600; }
-.railLoading { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 36px 12px; color: var(--c-muted); font-size: 13px; }
+.loadingState { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 20px; width: 100%; }
+.skel {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #ece6da 25%, #f7f4ee 50%, #ece6da 75%);
+  background-size: 200% 100%;
+  animation: crmShimmer 1.35s ease-in-out infinite;
+}
+.skelPill { display: inline-block; width: 112px; height: 28px; border-radius: 999px; }
+.skelCircle { flex: none; border-radius: 999px; }
+.skelThumb { flex: none; width: 56px; height: 38px; border-radius: 8px; }
+.skelStack { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
+.skelTable { display: flex; flex-direction: column; }
+.skelTableHead { display: grid; grid-template-columns: 2fr 1fr 1fr 0.8fr 0.7fr; gap: 16px; padding: 0 0 12px; border-bottom: 1px solid var(--c-line); }
+.skelTableRow { display: grid; grid-template-columns: 2fr 1fr 1fr 0.8fr 0.7fr; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid #f0ebe2; }
+.skelTableRow:last-child { border-bottom: 0; padding-bottom: 2px; }
+.skelRowFlex { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.skelActions { display: flex; justify-content: flex-end; gap: 6px; }
+.skelRail { display: flex; flex-direction: column; gap: 10px; }
+.skelRailCard { display: flex; align-items: center; gap: 12px; padding: 11px; border: 1px solid var(--c-line); border-radius: 12px; background: var(--c-surface); }
+.skelCardsGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.skelPanel { padding: 16px; border: 1px solid var(--c-line); border-radius: 14px; background: var(--c-surface); display: flex; flex-direction: column; gap: 12px; }
+.skelForm { display: flex; flex-direction: column; gap: 14px; }
+.skelFormGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.skelField { display: flex; flex-direction: column; gap: 7px; }
+.skelCalGrid { display: flex; flex-direction: column; gap: 10px; }
+.skelCalRow { display: grid; grid-template-columns: 160px repeat(7, minmax(0, 1fr)); align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #f0ebe2; }
+.skelCalRow:last-child { border-bottom: 0; }
+.skelDetailGrid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr); gap: 16px; }
+.skelSplitGrid { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; }
+.skelKpiGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.skelKpiBox { padding: 14px; border: 1px solid var(--c-line); border-radius: 12px; background: var(--c-surface-tint); display: flex; flex-direction: column; gap: 8px; }
+.railLoading { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
 .emptyState { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 9px; padding: 46px 24px; }
 .emptyIcon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--c-bg); border: 1px solid var(--c-line); color: var(--c-gold-ink); }
 .emptyTitle { margin: 4px 0 0; font-family: var(--font-serif-crm); font-size: 1.35rem; color: var(--c-forest-deep); }
@@ -2025,6 +2057,10 @@
 }
 
 @media (max-width: 960px) {
+  .skelCardsGrid, .skelDetailGrid, .skelSplitGrid { grid-template-columns: minmax(0, 1fr); }
+  .skelKpiGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .skelCalRow { grid-template-columns: 110px repeat(3, minmax(0, 1fr)); }
+  .skelCalRow > *:nth-child(n+5) { display: none; }
   .eventsHeroCard { grid-template-columns: minmax(0, 1fr); }
   .eventsHeroArtBox { height: 124px; }
   .dashRowWide, .enquirySplit { grid-template-columns: minmax(0, 1fr); }
@@ -2042,6 +2078,9 @@
 }
 
 @media (max-width: 640px) {
+  .skelTableHead { display: none; }
+  .skelTableRow { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .skelFormGrid, .skelKpiGrid { grid-template-columns: minmax(0, 1fr); }
   .topbarNew span { display: none; }
   .topbarNew { width: 36px; padding: 0; justify-content: center; }
   .kpiQuad, .miniStatGrid, .formGridTwo, .imageGrid, .reportForm, .detailAreaSpecs { grid-template-columns: minmax(0, 1fr); }
@@ -2058,6 +2097,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page, .toast, .bar { animation: none !important; }
+  .page, .toast, .bar, .skel { animation: none !important; }
   .sidebar, .navItem, .btnPrimary, .kpiTile, .scheduleRow { transition: none !important; }
 }

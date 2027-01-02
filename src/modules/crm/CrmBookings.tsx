@@ -745,7 +745,7 @@ export function BookingFormModal({
       >
         {initialLoading ? (
           <div className={styles.modalBody}>
-            <LoadingState label="Loading booking…" />
+            <LoadingState variant="form" label="Loading booking…" />
           </div>
         ) : loadError ? (
           <div className={styles.modalBody}>

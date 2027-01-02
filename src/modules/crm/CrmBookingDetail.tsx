@@ -121,7 +121,7 @@ export default function CrmBookingDetail({
   if (loading) {
     return (
       <div className={styles.page}>
-        <section className={styles.card}><LoadingState label="Loading booking details…" /></section>
+        <section className={styles.card}><LoadingState variant="detail" label="Loading booking details…" /></section>
       </div>
     );
   }

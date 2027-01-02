@@ -235,11 +235,235 @@ export function Spinner({ size = 18, className }: { size?: number; className?: s
   return <Loader2 size={size} className={clsx(styles.spin, className)} aria-hidden="true" />;
 }
 
-export function LoadingState({ label = 'Loading…' }: { label?: string }) {
+export type LoadingVariant = 'table' | 'cards' | 'calendar' | 'detail' | 'split' | 'form' | 'report' | 'rail';
+
+function Skel({ w, h = 12, r }: { w?: string | number; h?: number; r?: number }) {
   return (
-    <div className={styles.loadingState} role="status">
-      <Loader2 size={26} className={styles.spin} aria-hidden="true" />
-      <span>{label}</span>
+    <span
+      className={styles.skel}
+      style={{ width: w ?? '100%', height: h, ...(r !== undefined ? { borderRadius: r } : {}) }}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function LoadingState({
+  label = 'Loading…',
+  variant = 'table',
+}: {
+  label?: string;
+  variant?: LoadingVariant;
+}) {
+  return (
+    <div className={variant === 'rail' ? styles.railLoading : styles.loadingState} role="status" aria-live="polite" aria-label={label}>
+      <span className={styles.srOnly}>{label}</span>
+
+      {variant === 'rail' && (
+        <div className={styles.skelRail}>
+          {[0, 1, 2].map(i => (
+            <div key={i} className={styles.skelRailCard}>
+              <span className={clsx(styles.skel, styles.skelThumb)} style={{ width: 48, height: 48 }} aria-hidden="true" />
+              <div className={styles.skelStack}>
+                <Skel w="62%" h={13} />
+                <Skel w="84%" h={11} />
+                <Skel w="40%" h={10} />
+              </div>
+              <Skel w={66} h={22} r={999} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {variant === 'cards' && (
+        <div className={styles.skelCardsGrid}>
+          {[0, 1].map(panel => (
+            <div key={panel} className={styles.skelPanel}>
+              <div className={styles.skelRowFlex} style={{ justifyContent: 'space-between' }}>
+                <Skel w="42%" h={18} />
+                <Skel w={86} h={30} r={999} />
+              </div>
+              {[0, 1, 2, 3].map(row => (
+                <div key={row} className={styles.skelRowFlex}>
+                  <span className={clsx(styles.skel, styles.skelThumb)} aria-hidden="true" />
+                  <div className={styles.skelStack}>
+                    <Skel w="55%" h={13} />
+                    <Skel w="35%" h={10} />
+                  </div>
+                  <Skel w={62} h={24} r={999} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {variant === 'calendar' && (
+        <div className={styles.skelCalGrid}>
+          <div className={styles.skelCalRow}>
+            <Skel w="68%" h={12} />
+            {[0, 1, 2, 3, 4, 5, 6].map(d => <Skel key={d} w="72%" h={12} />)}
+          </div>
+          {[0, 1, 2, 3, 4].map(row => (
+            <div key={row} className={styles.skelCalRow}>
+              <div className={styles.skelRowFlex}>
+                <span className={clsx(styles.skel, styles.skelThumb)} style={{ width: 50, height: 34 }} aria-hidden="true" />
+                <Skel w="55%" h={12} />
+              </div>
+              {[0, 1, 2, 3, 4, 5, 6].map(col => (
+                <Skel key={col} w="100%" h={(row + col) % 3 === 0 ? 36 : 16} r={8} />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {variant === 'detail' && (
+        <div className={styles.skelDetailGrid}>
+          <div className={styles.skelPanel}>
+            <div className={styles.skelRowFlex}>
+              <Skel w={96} h={26} r={999} />
+              <Skel w={112} h={26} r={999} />
+            </div>
+            <Skel w="100%" h={250} r={12} />
+            <div className={styles.skelFormGrid}>
+              <Skel w="100%" h={52} r={10} />
+              <Skel w="100%" h={52} r={10} />
+            </div>
+          </div>
+          <div className={styles.skelStack} style={{ gap: 16 }}>
+            <div className={styles.skelPanel}>
+              <Skel w="48%" h={17} />
+              {[0, 1, 2, 3].map(r => (
+                <div key={r} className={styles.skelRowFlex} style={{ justifyContent: 'space-between' }}>
+                  <Skel w="36%" h={11} />
+                  <Skel w="44%" h={12} />
+                </div>
+              ))}
+            </div>
+            <div className={styles.skelPanel}>
+              <Skel w="44%" h={17} />
+              {[0, 1, 2].map(r => (
+                <div key={r} className={styles.skelRowFlex}>
+                  <span className={clsx(styles.skel, styles.skelCircle)} style={{ width: 24, height: 24 }} aria-hidden="true" />
+                  <div className={styles.skelStack}>
+                    <Skel w="62%" h={12} />
+                    <Skel w="40%" h={10} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {variant === 'split' && (
+        <div className={styles.skelSplitGrid}>
+          <div className={styles.skelPanel}>
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className={styles.skelRowFlex}>
+                <span className={clsx(styles.skel, styles.skelCircle)} style={{ width: 38, height: 38 }} aria-hidden="true" />
+                <div className={styles.skelStack}>
+                  <Skel w="58%" h={12} />
+                  <Skel w="86%" h={10} />
+                </div>
+                <Skel w={52} h={20} r={999} />
+              </div>
+            ))}
+          </div>
+          <div className={styles.skelPanel}>
+            <div className={styles.skelRowFlex} style={{ justifyContent: 'space-between' }}>
+              <div className={styles.skelStack}>
+                <Skel w="38%" h={20} />
+                <Skel w="52%" h={11} />
+              </div>
+              <Skel w={96} h={30} r={999} />
+            </div>
+            <Skel w="100%" h={74} r={10} />
+            <Skel w="100%" h={128} r={12} />
+            <div className={styles.skelRowFlex}>
+              <Skel w={96} h={36} r={9} />
+              <Skel w={110} h={36} r={9} />
+              <Skel w={140} h={36} r={9} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {variant === 'form' && (
+        <div className={styles.skelForm}>
+          <div className={styles.skelFormGrid}>
+            <div className={styles.skelField}><Skel w="34%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+            <div className={styles.skelField}><Skel w="42%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+          </div>
+          <div className={styles.skelField}><Skel w="26%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+          <div className={styles.skelField}><Skel w="32%" h={11} /><Skel w="100%" h={88} r={9} /></div>
+          <div className={styles.skelFormGrid}>
+            <div className={styles.skelField}><Skel w="38%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+            <div className={styles.skelField}><Skel w="30%" h={11} /><Skel w="100%" h={40} r={9} /></div>
+          </div>
+        </div>
+      )}
+
+      {variant === 'report' && (
+        <>
+          <div className={styles.skelKpiGrid}>
+            {[0, 1, 2, 3].map(i => (
+              <div key={i} className={styles.skelKpiBox}>
+                <Skel w="48%" h={11} />
+                <Skel w="62%" h={24} />
+              </div>
+            ))}
+          </div>
+          <div className={styles.skelTable}>
+            {[0, 1, 2, 3].map(row => (
+              <div key={row} className={styles.skelTableRow}>
+                <div className={styles.skelRowFlex}>
+                  <span className={clsx(styles.skel, styles.skelCircle)} style={{ width: 34, height: 34 }} aria-hidden="true" />
+                  <div className={styles.skelStack}>
+                    <Skel w="58%" h={12} />
+                    <Skel w="40%" h={10} />
+                  </div>
+                </div>
+                <Skel w="68%" h={12} />
+                <Skel w="74%" h={12} />
+                <Skel w="56%" h={12} />
+                <Skel w={68} h={24} r={999} />
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {variant === 'table' && (
+        <div className={styles.skelTable}>
+          <div className={styles.skelTableHead}>
+            <Skel w="32%" h={11} />
+            <Skel w="48%" h={11} />
+            <Skel w="44%" h={11} />
+            <Skel w="50%" h={11} />
+            <div className={styles.skelActions}><Skel w="56%" h={11} /></div>
+          </div>
+          {[0, 1, 2, 3, 4].map(row => (
+            <div key={row} className={styles.skelTableRow}>
+              <div className={styles.skelRowFlex}>
+                <span className={clsx(styles.skel, styles.skelThumb)} aria-hidden="true" />
+                <div className={styles.skelStack}>
+                  <Skel w={row % 2 === 0 ? '68%' : '54%'} h={13} />
+                  <Skel w="42%" h={10} />
+                </div>
+              </div>
+              <Skel w="68%" h={12} />
+              <Skel w="58%" h={12} />
+              <Skel w={68} h={24} r={999} />
+              <div className={styles.skelActions}>
+                <Skel w={28} h={28} r={8} />
+                <Skel w={28} h={28} r={8} />
+                <Skel w={28} h={28} r={8} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

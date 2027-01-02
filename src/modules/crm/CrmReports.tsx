@@ -386,7 +386,7 @@ export default function CrmReports() {
 
       {!hasLoaded ? (
         <section className={clsx(styles.card, styles.reportLoadingCard)}>
-          <LoadingState label="Generating report…" />
+          <LoadingState variant="report" label="Generating report…" />
         </section>
       ) : error && rows.length === 0 ? (
         <section className={clsx(styles.card, styles.reportLoadingCard)}>

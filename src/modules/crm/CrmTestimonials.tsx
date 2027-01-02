@@ -393,7 +393,7 @@ function TestimonialFormModal({
       onClose={() => { if (!saving) onClose(); }}
     >
       {loading ? (
-        <div className={styles.modalBody}><LoadingState label="Loading testimonial…" /></div>
+        <div className={styles.modalBody}><LoadingState variant="form" label="Loading testimonial…" /></div>
       ) : (
         <form className={styles.catalogForm} onSubmit={handleSubmit} noValidate>
           <div className={styles.modalBody}>
