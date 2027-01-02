@@ -8,8 +8,11 @@ import {
   Filter,
   IndianRupee,
   Info,
+  MessageSquare,
   RefreshCw,
+  Search,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { ApiError, extractList } from '../../lib/api';
 import {
@@ -23,6 +26,7 @@ import {
   normalizeEnquiry,
   type Booking,
   type BookingReportParams,
+  type Enquiry,
   type FunctionItem,
   type Hall,
 } from './crmApi';
@@ -30,6 +34,8 @@ import {
   bookingStatusTone,
   canonicalBookingStatus,
   downloadCsv,
+  enquiryStatusLabel,
+  enquiryStatusTone,
   errorMessage,
   formatCompactMoney,
   formatDate,
@@ -77,6 +83,12 @@ export default function CrmReports() {
   const [functions, setFunctions] = useState<FunctionItem[]>([]);
   const [halls, setHalls] = useState<Hall[]>([]);
   const [exportingEnquiries, setExportingEnquiries] = useState(false);
+  const [reportTab, setReportTab] = useState<'bookings' | 'enquiries'>('bookings');
+  const [enquiryRows, setEnquiryRows] = useState<Enquiry[]>([]);
+  const [enquiryLoading, setEnquiryLoading] = useState(false);
+  const [enquiryLoaded, setEnquiryLoaded] = useState(false);
+  const [enquiryError, setEnquiryError] = useState('');
+  const [enquirySearch, setEnquirySearch] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -218,20 +230,58 @@ export default function CrmReports() {
     notify('Report exported as a CSV file.', 'success');
   };
 
+  const loadEnquiryReport = useCallback(async (force = false) => {
+    if (enquiryLoaded && !force) return;
+    setEnquiryLoading(true);
+    setEnquiryError('');
+    try {
+      const response = await getEnquiryReport();
+      const raw = extractList<unknown>(response, ['enquiries', 'enquiry', 'report', 'reports']);
+      setEnquiryRows(raw.map(normalizeEnquiry).filter((item): item is Enquiry => item !== null));
+      setEnquiryLoaded(true);
+    } catch (err) {
+      setEnquiryError(errorMessage(err, 'Could not fetch enquiry report right now.'));
+    } finally {
+      setEnquiryLoading(false);
+    }
+  }, [enquiryLoaded]);
+
+  const filteredEnquiries = useMemo(() => {
+    const q = enquirySearch.trim().toLowerCase();
+    if (!q) return enquiryRows;
+    return enquiryRows.filter(e => [
+      e.name, e.mobile, e.email, e.service, e.from, e.message, e.status,
+      String(e.raw.utm_source || ''), String(e.raw.utm_medium || ''), String(e.raw.utm_campaign || ''),
+    ].join(' ').toLowerCase().includes(q));
+  }, [enquiryRows, enquirySearch]);
+
   const exportEnquiriesCsv = async () => {
     setExportingEnquiries(true);
     try {
-      const response = await getEnquiryReport({ start_date: fromDate, end_date: toDate });
-      const raw = extractList<unknown>(response, ['enquiries', 'enquiry', 'report', 'reports']);
-      const list = raw.map(normalizeEnquiry).filter((item): item is NonNullable<typeof item> => item !== null);
+      let list = enquiryRows;
+      if (!enquiryLoaded) {
+        const response = await getEnquiryReport();
+        const raw = extractList<unknown>(response, ['enquiries', 'enquiry', 'report', 'reports']);
+        list = raw.map(normalizeEnquiry).filter((item): item is Enquiry => item !== null);
+        setEnquiryRows(list);
+        setEnquiryLoaded(true);
+      }
       if (!list.length) {
-        notify('No enquiries found for the selected date range.', 'info');
+        notify('No enquiries found in the report.', 'info');
         return;
       }
-      const header = ['ID', 'Name', 'Mobile', 'Email', 'Service', 'Message', 'Status', 'Source', 'Created At'];
-      const body = list.map(e => [e.id, e.name, e.mobile, e.email, e.service, e.message, e.status, e.from, e.created_at]);
-      downloadCsv(`aarambika-enquiries_${fromDate}_to_${toDate}.csv`, [header, ...body]);
-      notify('Enquiry report exported as CSV.', 'success');
+      const header = [
+        'Sl.No', 'ID', 'Full Name', 'Mobile', 'Email', 'Service', 'Enquiry From',
+        'Message', 'Status', 'UTM Source', 'UTM Medium', 'UTM Campaign', 'Created At',
+      ];
+      const body = list.map((e, idx) => [
+        idx + 1, e.id, e.name, e.mobile, e.email, e.service, e.from,
+        e.message, e.status,
+        String(e.raw.utm_source || ''), String(e.raw.utm_medium || ''), String(e.raw.utm_campaign || ''),
+        e.created_at,
+      ]);
+      downloadCsv(`enquiry_report_${todayISO()}.csv`, [header, ...body]);
+      notify(`Exported ${list.length} enquiry records.`, 'success');
     } catch (err) {
       notify(errorMessage(err, 'Could not fetch enquiry report right now.'), 'error');
     } finally {
@@ -259,8 +309,8 @@ export default function CrmReports() {
     <div className={tw.page}>
       <header className={tw.pageHeaderRow}>
         <div>
-          <h1 className={tw.pageHeading}>Booking reports</h1>
-          <p className={tw.pageSubheading}>Filter bookings by date and status, then export CSV reports.</p>
+          <h1 className={tw.pageHeading}>Reports &amp; downloads</h1>
+          <p className={tw.pageSubheading}>Analyze bookings, preview live enquiry reports and export CSV files.</p>
         </div>
         <div className={tw.pageHeaderControls}>
           <button type="button" className={tw.btnSoftSm} onClick={() => void exportEnquiriesCsv()} disabled={exportingEnquiries}>
@@ -272,6 +322,103 @@ export default function CrmReports() {
           </button>
         </div>
       </header>
+
+      <div className={tw.underlineTabs} role="tablist" aria-label="Report sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={reportTab === 'bookings'}
+          className={clsx(tw.underlineTab, reportTab === 'bookings' ? tw.underlineTabActive : tw.underlineTabInactive)}
+          onClick={() => setReportTab('bookings')}
+        >
+          <CalendarDays size={15} className="flex-none" aria-hidden="true" /> Booking report
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={reportTab === 'enquiries'}
+          className={clsx(tw.underlineTab, reportTab === 'enquiries' ? tw.underlineTabActive : tw.underlineTabInactive)}
+          onClick={() => { setReportTab('enquiries'); void loadEnquiryReport(false); }}
+        >
+          <MessageSquare size={15} className="flex-none" aria-hidden="true" /> Enquiry report &amp; downloads
+        </button>
+      </div>
+
+      {reportTab === 'enquiries' ? (
+        <section className={tw.page}>
+          <div className={tw.filterBar}>
+            <div className={tw.searchWrap}>
+              <Search size={16} className={tw.searchIcon} aria-hidden="true" />
+              <input
+                className={tw.searchInput}
+                type="search"
+                value={enquirySearch}
+                onChange={e => setEnquirySearch(e.target.value)}
+                placeholder="Search name, source, UTM, status…"
+                aria-label="Search enquiry report"
+              />
+              {enquirySearch && (
+                <button type="button" className={tw.searchClear} onClick={() => setEnquirySearch('')} aria-label="Clear search">
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <span className={tw.softPill}>{filteredEnquiries.length} records</span>
+            <button type="button" className={tw.btnSoftSm} onClick={() => void loadEnquiryReport(true)} disabled={enquiryLoading}>
+              {enquiryLoading ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />} Refresh
+            </button>
+          </div>
+
+          <section className={tw.tableCard}>
+            {enquiryLoading ? (
+              <LoadingState label="Loading enquiry report…" />
+            ) : enquiryError ? (
+              <EmptyState icon={<AlertTriangle size={24} />} title="Could not load enquiry report" message={enquiryError} action={<button type="button" className={tw.btnPrimary} onClick={() => void loadEnquiryReport(true)}>Retry</button>} />
+            ) : filteredEnquiries.length === 0 ? (
+              <EmptyState icon={<MessageSquare size={24} />} title="No enquiry records" message={enquirySearch ? 'No records match your search filter.' : 'No enquiries were returned by getEnquiryReport.'} />
+            ) : (
+              <div className={tw.tableWrap} tabIndex={0} role="region" aria-label="Enquiry report table">
+                <table className={clsx(tw.table, 'crm-stack-table')}>
+                  <thead>
+                    <tr>
+                      <th className={tw.th}>#</th>
+                      <th className={tw.th}>Name</th>
+                      <th className={tw.th}>Contact</th>
+                      <th className={tw.th}>Service</th>
+                      <th className={tw.th}>Source / UTM</th>
+                      <th className={tw.th}>Message</th>
+                      <th className={tw.th}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEnquiries.map((e, idx) => {
+                      const utm = [e.raw.utm_source, e.raw.utm_medium, e.raw.utm_campaign].filter(Boolean).map(String).join(' / ');
+                      return (
+                        <tr key={e.id || idx} className="last:[&>td]:border-b-0">
+                          <td data-label="#" className={tw.td}>{idx + 1}</td>
+                          <td data-label="Name" className={tw.td}><strong className="text-crm-forest-deep">{e.name}</strong></td>
+                          <td data-label="Contact" className={tw.td}>
+                            <span className="block">{e.mobile || '—'}</span>
+                            <small className={tw.mutedText}>{e.email || '—'}</small>
+                          </td>
+                          <td data-label="Service" className={tw.td}><span className={tw.softPill}>{e.service || '—'}</span></td>
+                          <td data-label="Source / UTM" className={tw.td}>
+                            <span className="block font-semibold text-crm-ink-soft">{e.from || '—'}</span>
+                            {utm && <small className={tw.mutedText}>{utm}</small>}
+                          </td>
+                          <td data-label="Message" className={tw.td}><span className="line-clamp-2 max-w-[240px] text-xs text-crm-ink-soft">{e.message || '—'}</span></td>
+                          <td data-label="Status" className={tw.td}><Badge tone={enquiryStatusTone(e.status)}>{enquiryStatusLabel(e.status)}</Badge></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </section>
+      ) : (
+        <>
 
       <section className={clsx(tw.card, 'flex flex-col gap-3.5')}>
         <form className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]" onSubmit={handleSubmit} noValidate>
@@ -514,6 +661,8 @@ export default function CrmReports() {
             )}
           </section>
         </div>
+      )}
+        </>
       )}
     </div>
   );

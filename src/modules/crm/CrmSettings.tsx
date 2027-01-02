@@ -44,6 +44,8 @@ export default function CrmSettings({
   const [companyLandline, setCompanyLandline] = useState('');
   const [companyPlace, setCompanyPlace] = useState('');
   const [companyAddress, setCompanyAddress] = useState('');
+  const [companyWebsite, setCompanyWebsite] = useState('');
+  const [companyAbout, setCompanyAbout] = useState('');
   const [logoPreview, setLogoPreview] = useState('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
 
@@ -74,6 +76,8 @@ export default function CrmSettings({
         setCompanyLandline(data.company_landline_no);
         setCompanyPlace(data.company_place);
         setCompanyAddress(data.company_address);
+        setCompanyWebsite(String(data.raw.company_website || '').trim());
+        setCompanyAbout(String(data.raw.company_about || '').trim());
         if (data.company_logo) setLogoPreview(resolveImageUrl(data.company_logo, 'Company', ''));
       })
       .catch(err => { if (active) setCompanyError(errorMessage(err, 'Could not load venue details.')); })
@@ -249,8 +253,16 @@ export default function CrmSettings({
                   <input className={tw.input} value={companyPlace} onChange={e => setCompanyPlace(e.target.value)} />
                 </label>
                 <label className={clsx(tw.field, tw.fieldFull)}>
+                  <span className={tw.fieldLabel}>Website URL</span>
+                  <input className={tw.input} value={companyWebsite} onChange={e => setCompanyWebsite(e.target.value)} placeholder="https://aarambika.com" />
+                </label>
+                <label className={clsx(tw.field, tw.fieldFull)}>
                   <span className={tw.fieldLabel}>Address</span>
                   <textarea className={tw.textarea} rows={3} value={companyAddress} onChange={e => setCompanyAddress(e.target.value)} />
+                </label>
+                <label className={clsx(tw.field, tw.fieldFull)}>
+                  <span className={tw.fieldLabel}>About</span>
+                  <textarea className={tw.textarea} rows={3} value={companyAbout} onChange={e => setCompanyAbout(e.target.value)} />
                 </label>
               </div>
 

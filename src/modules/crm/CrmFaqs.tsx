@@ -28,6 +28,7 @@ import {
   type FaqSubRecord,
   type PageOption,
 } from './crmApi';
+import { useCrmAuth } from './crmAuth';
 import { activeStatusTone, errorMessage, moveItem } from './crmUtils';
 import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, tw, useToast } from './crmUi';
 
@@ -35,6 +36,7 @@ const EMPTY_PAGE: PaginationMeta = { currentPage: 1, lastPage: 1, perPage: 10, t
 
 export default function CrmFaqs() {
   const { notify } = useToast();
+  const { isAdmin } = useCrmAuth();
   const [items, setItems] = useState<FaqGroupRecord[]>([]);
   const [pages, setPages] = useState<PageOption[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>(EMPTY_PAGE);
@@ -183,7 +185,9 @@ export default function CrmFaqs() {
                         <div className={tw.rowActions}>
                           <button type="button" className={tw.squareBtn} onClick={() => setViewing(group)} aria-label="View questions"><Eye size={14} /></button>
                           <button type="button" className={tw.squareBtn} onClick={() => setModal({ mode: 'edit', id: group.id })} aria-label="Edit FAQ group"><Pencil size={14} /></button>
-                          <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(group)} aria-label="Delete FAQ group"><Trash2 size={14} /></button>
+                          {isAdmin && (
+                            <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(group)} aria-label="Delete FAQ group"><Trash2 size={14} /></button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -255,6 +259,7 @@ function FaqFormModal({
 }) {
   const isEdit = faqId !== 'new';
   const { notify } = useToast();
+  const { isAdmin } = useCrmAuth();
   const [faqFor, setFaqFor] = useState('');
   const [status, setStatus] = useState('Active');
   const [subs, setSubs] = useState<Array<FaqSubRecord & { key: string }>>(() => [emptySub(1, '')]);
@@ -468,9 +473,11 @@ function FaqFormModal({
                             <option value="Inactive">Inactive</option>
                           </select>
                         )}
-                        <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => requestRemoveSub(sub)} aria-label="Remove question">
-                          <Trash2 size={14} />
-                        </button>
+                        {isAdmin && (
+                          <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => requestRemoveSub(sub)} aria-label="Remove question">
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </div>
 

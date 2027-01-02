@@ -26,6 +26,7 @@ import {
   type FunctionItem,
   type Hall,
 } from './crmApi';
+import { useCrmAuth } from './crmAuth';
 import {
   canonicalEnquiryStatus,
   crmHallThumb,
@@ -66,6 +67,7 @@ export default function CrmEnquiries({
   onConvertToBooking: (prefill: BookingPrefill) => void;
 }) {
   const { notify } = useToast();
+  const { isAdmin, hasEmail, hasWhatsApp } = useCrmAuth();
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [halls, setHalls] = useState<Hall[]>([]);
   const [functions, setFunctions] = useState<FunctionItem[]>([]);
@@ -123,7 +125,17 @@ export default function CrmEnquiries({
     const list = enquiries.filter(e => {
       if (bucket !== 'all' && enquiryBucket(e.status) !== bucket) return false;
       if (!q) return true;
-      return [e.name, e.mobile, e.email, e.service, e.message].join(' ').toLowerCase().includes(q);
+      return [
+        e.name,
+        e.mobile,
+        e.email,
+        e.service,
+        e.from,
+        e.message,
+        String(e.raw.utm_source || ''),
+        String(e.raw.utm_medium || ''),
+        String(e.raw.utm_campaign || ''),
+      ].join(' ').toLowerCase().includes(q);
     });
     if (sortOrder === 'oldest') return [...list].reverse();
     return list;
@@ -346,30 +358,39 @@ export default function CrmEnquiries({
                   <div className="min-w-0 flex-1">
                     <h2 className="m-0 font-crm-serif text-[1.55rem] font-bold text-crm-forest-deep">{activeEnquiry.name}</h2>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-crm-ink-soft">
-                      {activeEnquiry.mobile && (
+                      {hasWhatsApp && activeEnquiry.mobile && (
                         <a href={telHref(activeEnquiry.mobile)} className="inline-flex items-center gap-1 hover:text-crm-forest-deep">
                           <Phone size={13} aria-hidden="true" /> {activeEnquiry.mobile}
                         </a>
                       )}
-                      {activeEnquiry.email && (
+                      {hasEmail && activeEnquiry.email && (
                         <a href={'mailto:' + activeEnquiry.email} className="inline-flex items-center gap-1 hover:text-crm-forest-deep">
                           <Mail size={13} aria-hidden="true" /> {activeEnquiry.email}
                         </a>
                       )}
+                      {activeEnquiry.from && (
+                        <span className={tw.softPill}>Source: {activeEnquiry.from}</span>
+                      )}
                     </div>
                   </div>
                   <div className="inline-flex items-center gap-1.5">
-                    <select
-                      className={clsx('crm-status-select h-[30px] cursor-pointer rounded-full pl-3 font-crm-sans text-[11.5px] font-bold', STATUS_PILL_TONES[enquiryStatusTone(activeEnquiry.status)])}
-                      value={canonicalEnquiryStatus(activeEnquiry.status)}
-                      onChange={e => void handleStatusChange(e.target.value)}
-                      disabled={statusBusy}
-                      aria-label="Update enquiry status"
-                    >
-                      {ENQUIRY_STATUSES.map(st => (
-                        <option key={st} value={st}>{enquiryStatusLabel(st)} ({st})</option>
-                      ))}
-                    </select>
+                    {isAdmin ? (
+                      <select
+                        className={clsx('crm-status-select h-[30px] cursor-pointer rounded-full pl-3 font-crm-sans text-[11.5px] font-bold', STATUS_PILL_TONES[enquiryStatusTone(activeEnquiry.status)])}
+                        value={canonicalEnquiryStatus(activeEnquiry.status)}
+                        onChange={e => void handleStatusChange(e.target.value)}
+                        disabled={statusBusy}
+                        aria-label="Update enquiry status"
+                      >
+                        {ENQUIRY_STATUSES.map(st => (
+                          <option key={st} value={st}>{enquiryStatusLabel(st)} ({st})</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className={clsx('inline-flex h-[30px] items-center rounded-full px-3 text-[11.5px] font-bold', STATUS_PILL_TONES[enquiryStatusTone(activeEnquiry.status)])}>
+                        {enquiryStatusLabel(activeEnquiry.status)}
+                      </span>
+                    )}
                     {statusBusy && <Spinner size={14} />}
                   </div>
                 </header>
@@ -378,6 +399,21 @@ export default function CrmEnquiries({
                   <p className="m-0 whitespace-pre-line">{activeEnquiry.message || activeEnquiry.service || 'No message body provided.'}</p>
                   <small className="flex-none text-[11px] text-crm-muted">{relativeDateLabel(activeEnquiry.created_at)}</small>
                 </div>
+
+                {(Boolean(activeEnquiry.raw.utm_source) || Boolean(activeEnquiry.raw.utm_medium) || Boolean(activeEnquiry.raw.utm_campaign)) && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-crm-line bg-crm-surface px-3.5 py-2.5 text-xs">
+                    <span className="font-bold text-crm-muted">Attribution:</span>
+                    {Boolean(activeEnquiry.raw.utm_source) && (
+                      <span className={tw.softPill}>Source: {String(activeEnquiry.raw.utm_source)}</span>
+                    )}
+                    {Boolean(activeEnquiry.raw.utm_medium) && (
+                      <span className={tw.softPill}>Medium: {String(activeEnquiry.raw.utm_medium)}</span>
+                    )}
+                    {Boolean(activeEnquiry.raw.utm_campaign) && (
+                      <span className={tw.softPill}>Campaign: {String(activeEnquiry.raw.utm_campaign)}</span>
+                    )}
+                  </div>
+                )}
 
                 {(parsed.functionName || parsed.preferredDate || parsed.guests || matchedHall) && (
                   <div className="grid grid-cols-1 items-center gap-4 rounded-xl border border-crm-line bg-crm-surface p-3.5 sm:grid-cols-[180px_minmax(0,1fr)]">
@@ -409,12 +445,12 @@ export default function CrmEnquiries({
                 )}
 
                 <footer className="mt-auto flex flex-wrap items-center gap-2 border-t border-crm-line pt-4">
-                  {activeEnquiry.mobile && (
+                  {hasWhatsApp && activeEnquiry.mobile && (
                     <a className={tw.btnSoft} href={telHref(activeEnquiry.mobile)}>
                       <Phone size={15} aria-hidden="true" /> Call
                     </a>
                   )}
-                  {activeEnquiry.mobile && (
+                  {hasWhatsApp && activeEnquiry.mobile && (
                     <a
                       className={tw.btnSoft}
                       href={whatsappHref(activeEnquiry.mobile, `Hello ${activeEnquiry.name}, thank you for contacting Aarambika Convention Hall.`)}
@@ -424,15 +460,17 @@ export default function CrmEnquiries({
                       <MessageCircle size={15} aria-hidden="true" /> WhatsApp
                     </a>
                   )}
-                  <button
-                    type="button"
-                    className={clsx(tw.squareBtn, tw.squareBtnDanger, 'h-[38px] w-[38px]')}
-                    onClick={() => setPendingDelete(activeEnquiry)}
-                    title="Delete enquiry"
-                    aria-label="Delete enquiry"
-                  >
-                    <Trash2 size={15} aria-hidden="true" />
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className={clsx(tw.squareBtn, tw.squareBtnDanger, 'h-[38px] w-[38px]')}
+                      onClick={() => setPendingDelete(activeEnquiry)}
+                      title="Delete enquiry"
+                      aria-label="Delete enquiry"
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={clsx(tw.btnPrimary, 'w-full sm:ml-auto sm:w-auto')}

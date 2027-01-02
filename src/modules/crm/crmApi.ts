@@ -30,7 +30,33 @@ export type CrmUser = {
   username?: string;
   email?: string;
   role?: string;
+  userType?: number;
+  isEmail?: boolean;
+  isWhatsApp?: boolean;
+  tokenExpiresAt?: string;
 };
+
+function parseYesNoFlag(value: unknown): boolean | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value === 'boolean') return value;
+  const text = String(value).trim().toLowerCase();
+  if (['yes', '1', 'true'].includes(text)) return true;
+  if (['no', '0', 'false'].includes(text)) return false;
+  return undefined;
+}
+
+function findFlagInObjects(objects: Array<Record<string, unknown> | null>, keys: string[]): boolean | undefined {
+  for (const obj of objects) {
+    if (!obj) continue;
+    for (const key of keys) {
+      if (obj[key] !== undefined && obj[key] !== null) {
+        const parsed = parseYesNoFlag(obj[key]);
+        if (parsed !== undefined) return parsed;
+      }
+    }
+  }
+  return undefined;
+}
 
 function storage(): Storage | null {
   try {
@@ -64,11 +90,17 @@ export function getStoredUser(): CrmUser | null {
   try {
     const parsed = asRecord(JSON.parse(raw));
     if (!parsed) return null;
+    const rawType = parsed.userType;
+    const userType = typeof rawType === 'number' && Number.isFinite(rawType) ? rawType : undefined;
     return {
       name: typeof parsed.name === 'string' && parsed.name ? parsed.name : 'Administrator',
       username: typeof parsed.username === 'string' ? parsed.username : undefined,
       email: typeof parsed.email === 'string' ? parsed.email : undefined,
       role: typeof parsed.role === 'string' ? parsed.role : undefined,
+      userType,
+      isEmail: typeof parsed.isEmail === 'boolean' ? parsed.isEmail : undefined,
+      isWhatsApp: typeof parsed.isWhatsApp === 'boolean' ? parsed.isWhatsApp : undefined,
+      tokenExpiresAt: typeof parsed.tokenExpiresAt === 'string' ? parsed.tokenExpiresAt : undefined,
     };
   } catch {
     return null;
@@ -105,7 +137,7 @@ function envelopeError(response: unknown): ApiError | null {
   return new ApiError(message, Number.isFinite(code) ? code : undefined, errors, response);
 }
 
-async function crmRequest<T>(path: string, options: CrmRequestOptions = {}): Promise<T> {
+export async function crmRequest<T>(path: string, options: CrmRequestOptions = {}): Promise<T> {
   try {
     const response = await apiRequest<T>(path, {
       method: options.method,
@@ -165,11 +197,38 @@ export async function loginCrm(username: string, password: string): Promise<Logi
     return '';
   };
   const name = pick(info?.name, info?.full_name, info?.username, info?.user_name, info?.email) || 'Administrator';
+  const nestedUser = asRecord(info?.user) || asRecord(data?.user) || asRecord(root.user);
+  const candidates = [
+    root,
+    data,
+    asRecord(data?.data),
+    asRecord(root.UserInfo),
+    asRecord(root.userInfo),
+    asRecord(data?.UserInfo),
+    asRecord(data?.userInfo),
+    nestedUser,
+    asRecord(root.company_detils),
+    asRecord(root.company_details),
+    asRecord(data?.company_detils),
+    asRecord(data?.company_details),
+    info,
+  ];
+  const rawTypeVal = nestedUser?.user_type ?? info?.user_type ?? data?.user_type ?? root.user_type;
+  const parsedType = rawTypeVal !== undefined && rawTypeVal !== null && rawTypeVal !== '' && Number.isFinite(Number(rawTypeVal))
+    ? Number(rawTypeVal)
+    : undefined;
+  const isEmail = findFlagInObjects(candidates, ['isEmail', 'is_email', 'isemail', 'isEmailAccess']);
+  const isWhatsApp = findFlagInObjects(candidates, ['isWhatsApp', 'is_whatsapp', 'iswhatsapp', 'isWhatsAppAccess']);
+  const tokenExpiresAt = pick(info?.token_expires_at, data?.token_expires_at, root.token_expires_at) || undefined;
   const user: CrmUser = {
     name,
-    username: pick(info?.username, info?.user_name, username) || undefined,
-    email: pick(info?.email, info?.email_id) || undefined,
-    role: pick(info?.role, info?.role_name, info?.user_type) || undefined,
+    username: pick(nestedUser?.username, info?.username, info?.user_name, username) || undefined,
+    email: pick(nestedUser?.email, info?.email, info?.email_id) || undefined,
+    role: pick(nestedUser?.role, nestedUser?.role_name, info?.role, info?.role_name, info?.user_type) || undefined,
+    userType: parsedType,
+    isEmail: isEmail ?? true,
+    isWhatsApp: isWhatsApp ?? true,
+    tokenExpiresAt,
   };
   saveSession(token, user);
   return { token, user };
@@ -208,7 +267,7 @@ export type CatalogPageResult<T> = {
   pagination: PaginationMeta;
 };
 
-function queryString(params: Record<string, string | number | undefined | null>): string {
+export function queryString(params: Record<string, string | number | undefined | null>): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null || value === '') continue;
@@ -301,7 +360,7 @@ function buildCatalogForm(kind: CatalogKind, payload: CatalogPayload, update: bo
   return form;
 }
 
-function isCompatibilityError(error: unknown): boolean {
+export function isCompatibilityError(error: unknown): boolean {
   return error instanceof ApiError && [405, 406, 415].includes(error.status || 0);
 }
 
@@ -347,7 +406,7 @@ export async function deleteFunctionImage(imageId: number | string): Promise<unk
   return crmRequest('/delete-functions-images/' + imageId, { method: 'DELETE' });
 }
 
-async function patchStatus(path: string, statusKey: string, status: string): Promise<unknown> {
+export async function patchStatus(path: string, statusKey: string, status: string): Promise<unknown> {
   try {
     return await crmRequest(path, { method: 'PATCH', body: { [statusKey]: status } });
   } catch (error) {

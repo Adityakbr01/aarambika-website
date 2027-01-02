@@ -1,18 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import clsx from 'clsx';
 import {
   AlertTriangle,
-  Bold,
   Eye,
   FileText,
   Globe,
-  Heading2,
   Home,
   Image as ImageIcon,
-  Italic,
-  List,
   Pencil,
-  Pilcrow,
   Plus,
   RefreshCw,
   Search,
@@ -37,6 +32,8 @@ import {
   type BlogRecord,
   type CategoryItem,
 } from './crmApi';
+import { useCrmAuth } from './crmAuth';
+import CrmRichEditor, { SanitizedHtml } from './CrmRichEditor';
 import { activeStatusTone, errorMessage, formatDate } from './crmUtils';
 import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, tw, useToast } from './crmUi';
 
@@ -48,6 +45,7 @@ const EMPTY_PAGE: PaginationMeta = { currentPage: 1, lastPage: 1, perPage: 10, t
 
 export default function CrmBlogs() {
   const { notify } = useToast();
+  const { isAdmin } = useCrmAuth();
   const [items, setItems] = useState<BlogRecord[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>(EMPTY_PAGE);
@@ -235,7 +233,9 @@ export default function CrmBlogs() {
                         <div className={tw.rowActions}>
                           <button type="button" className={tw.squareBtn} onClick={() => setViewing(blog)} aria-label="Preview article"><Eye size={14} /></button>
                           <button type="button" className={tw.squareBtn} onClick={() => setModal({ mode: 'edit', id: blog.id })} aria-label="Edit article"><Pencil size={14} /></button>
-                          <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(blog)} aria-label="Delete article"><Trash2 size={14} /></button>
+                          {isAdmin && (
+                            <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(blog)} aria-label="Delete article"><Trash2 size={14} /></button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -268,7 +268,7 @@ export default function CrmBlogs() {
               <img src={resolveImageUrl(viewing.blog_banner_image, 'Blog', noImageUrl())} alt={viewing.blog_banner_image_alt || viewing.blog_title} className="max-h-60 w-full rounded-[10px] border border-crm-line object-cover" />
             )}
             {viewing.blog_short_description && <p className="m-0 text-sm font-medium leading-relaxed text-crm-ink-soft">{viewing.blog_short_description}</p>}
-            <div className="text-[13.5px] leading-[1.68] text-crm-ink" dangerouslySetInnerHTML={{ __html: viewing.blog_description }} />
+            <SanitizedHtml html={viewing.blog_description} />
           </div>
         </Modal>
       )}
@@ -308,7 +308,6 @@ function BlogFormModal({
   const [manualSlug, setManualSlug] = useState(isEdit);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [addingCat, setAddingCat] = useState(false);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
 
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
@@ -347,19 +346,6 @@ function BlogFormModal({
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [blogId, isEdit]);
-
-  const wrapSelection = (before: string, after: string) => {
-    const el = editorRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const selected = body.slice(start, end) || 'text';
-    setBody(body.slice(0, start) + before + selected + after + body.slice(end));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(start + before.length, start + before.length + selected.length);
-    });
-  };
 
   const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -417,8 +403,6 @@ function BlogFormModal({
       setSaving(false);
     }
   };
-
-  const toolbarBtn = 'grid h-7 min-w-[28px] place-items-center rounded-md border border-crm-line-strong bg-crm-surface px-1.5 text-[11.5px] font-bold text-crm-ink-soft hover:bg-crm-bg hover:text-crm-forest-deep';
 
   return (
     <Modal title={isEdit ? 'Edit blog article' : 'New blog article'} eyebrow="Content" size="lg" onClose={() => { if (!saving) onClose(); }}>
@@ -490,17 +474,14 @@ function BlogFormModal({
                 </label>
 
                 <div className={clsx(tw.field, tw.fieldFull)}>
-                  <div className={tw.fieldLabelRow}>
-                    <span className={tw.fieldLabel}>Full article body (HTML) <em className="not-italic text-crm-terracotta">*</em></span>
-                    <div className="inline-flex gap-1">
-                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<h2>', '</h2>')} title="Heading"><Heading2 size={14} /></button>
-                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<strong>', '</strong>')} title="Bold"><Bold size={14} /></button>
-                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<em>', '</em>')} title="Italic"><Italic size={14} /></button>
-                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<ul>\n  <li>', '</li>\n</ul>')} title="Bullet list"><List size={14} /></button>
-                      <button type="button" className={toolbarBtn} onClick={() => wrapSelection('<p>', '</p>')} title="Paragraph" aria-label="Paragraph"><Pilcrow size={14} aria-hidden="true" /></button>
-                    </div>
-                  </div>
-                  <textarea ref={editorRef} className={clsx(tw.textarea, 'font-mono text-[12.5px] leading-[1.55]')} rows={8} value={body} onChange={e => setBody(e.target.value)} placeholder="<p>Write your article content here…</p>" />
+                  <span className={tw.fieldLabel}>Full article body <em className="not-italic text-crm-terracotta">*</em></span>
+                  <CrmRichEditor
+                    value={body}
+                    onChange={setBody}
+                    placeholder="Write your article content with headings, lists, links, images or tables…"
+                    minHeight={220}
+                    disabled={saving}
+                  />
                 </div>
               </div>
             )}

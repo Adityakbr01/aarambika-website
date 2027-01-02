@@ -24,6 +24,7 @@ import {
   type PageOption,
   type TestimonialRecord,
 } from './crmApi';
+import { useCrmAuth } from './crmAuth';
 import { activeStatusTone, errorMessage, formatDate } from './crmUtils';
 import { Badge, ConfirmDialog, EmptyState, LoadingState, Modal, Pagination, Spinner, tw, useToast } from './crmUi';
 
@@ -49,6 +50,7 @@ function Stars({ value }: { value: number }) {
 
 export default function CrmTestimonials() {
   const { notify } = useToast();
+  const { isAdmin } = useCrmAuth();
   const [items, setItems] = useState<TestimonialRecord[]>([]);
   const [pages, setPages] = useState<PageOption[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>(EMPTY_PAGE);
@@ -200,7 +202,9 @@ export default function CrmTestimonials() {
                         <div className={tw.rowActions}>
                           <button type="button" className={tw.squareBtn} onClick={() => setViewing(item)} aria-label="View review"><Eye size={14} /></button>
                           <button type="button" className={tw.squareBtn} onClick={() => setModal({ mode: 'edit', id: item.id })} aria-label="Edit review"><Pencil size={14} /></button>
-                          <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(item)} aria-label="Delete review"><Trash2 size={14} /></button>
+                          {isAdmin && (
+                            <button type="button" className={clsx(tw.squareBtn, tw.squareBtnDanger)} onClick={() => setPendingDelete(item)} aria-label="Delete review"><Trash2 size={14} /></button>
+                          )}
                         </div>
                       </td>
                     </tr>

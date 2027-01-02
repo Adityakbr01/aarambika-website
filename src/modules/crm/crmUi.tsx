@@ -730,3 +730,195 @@ export function Pagination({
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Debounce hook & reusable filterable pickers                                 */
+/* -------------------------------------------------------------------------- */
+
+export function useDebouncedValue<T>(value: T, delayMs = 350): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(id);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+export type PickerOption = {
+  value: string;
+  label: string;
+  sub?: string;
+  disabled?: boolean;
+};
+
+export function SearchableSelect({
+  options,
+  value,
+  onChange,
+  placeholder = 'Select an option…',
+  searchPlaceholder = 'Search options…',
+  disabled = false,
+  ariaLabel,
+}: {
+  options: PickerOption[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  searchPlaceholder?: string;
+  disabled?: boolean;
+  ariaLabel?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const selected = options.find(opt => opt.value === value);
+  const q = query.trim().toLowerCase();
+  const filtered = q
+    ? options.filter(opt => `${opt.label} ${opt.sub || ''}`.toLowerCase().includes(q))
+    : options;
+
+  return (
+    <div ref={rootRef} className="relative w-full">
+      <button
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={() => { if (!disabled) { setQuery(''); setOpen(v => !v); } }}
+        className={clsx(tw.select, 'flex items-center justify-between text-left', !selected && 'text-crm-muted')}
+      >
+        <span className="truncate">{selected ? selected.label : placeholder}</span>
+      </button>
+
+      {open && (
+        <div className="absolute right-0 left-0 z-30 mt-1 overflow-hidden rounded-[11px] border border-crm-line-strong bg-crm-surface shadow-[0_14px_32px_rgba(11,38,25,0.16)]">
+          <div className="border-b border-crm-line bg-crm-tint p-2">
+            <input
+              type="search"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="h-8 w-full rounded-lg border border-crm-line-strong bg-white px-2.5 text-xs text-crm-ink focus:border-crm-forest focus:outline-none"
+              autoFocus
+            />
+          </div>
+          <ul role="listbox" className="m-0 max-h-56 list-none overflow-y-auto p-1">
+            {filtered.length === 0 ? (
+              <li className="px-3 py-3 text-center text-xs text-crm-muted">No matching options</li>
+            ) : (
+              filtered.map(opt => {
+                const active = opt.value === value;
+                return (
+                  <li key={opt.value}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      disabled={opt.disabled}
+                      onClick={() => { onChange(opt.value); setOpen(false); }}
+                      className={clsx(
+                        'flex w-full flex-col items-start rounded-lg px-2.5 py-2 text-left text-[12.5px] transition disabled:opacity-45',
+                        active ? 'bg-crm-forest-soft font-bold text-crm-forest-deep' : 'text-crm-ink hover:bg-crm-bg',
+                      )}
+                    >
+                      <span className="truncate">{opt.label}</span>
+                      {opt.sub && <small className="text-[11px] font-normal text-crm-muted">{opt.sub}</small>}
+                    </button>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function MultiSelectChips({
+  options,
+  values,
+  onChange,
+  emptyMessage = 'No active options available.',
+  disabled = false,
+}: {
+  options: PickerOption[];
+  values: string[];
+  onChange: (next: string[]) => void;
+  emptyMessage?: string;
+  disabled?: boolean;
+}) {
+  const [filter, setFilter] = useState('');
+  const selectedSet = useMemo(() => new Set(values.map(String)), [values]);
+  const q = filter.trim().toLowerCase();
+  const visible = q ? options.filter(o => `${o.label} ${o.sub || ''}`.toLowerCase().includes(q)) : options;
+
+  const toggle = (val: string) => {
+    if (disabled) return;
+    if (selectedSet.has(val)) onChange(values.filter(v => String(v) !== val));
+    else onChange([...values, val]);
+  };
+
+  if (options.length === 0) {
+    return <p className="m-0 rounded-[9px] border border-dashed border-crm-line-strong bg-crm-tint px-3 py-2.5 text-xs text-crm-muted">{emptyMessage}</p>;
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {options.length > 6 && (
+        <input
+          type="search"
+          value={filter}
+          onChange={e => setFilter(e.target.value)}
+          placeholder="Filter groups…"
+          className="h-8 w-full rounded-lg border border-crm-line-strong bg-white px-2.5 text-xs text-crm-ink focus:border-crm-forest focus:outline-none"
+          disabled={disabled}
+        />
+      )}
+      <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto rounded-[10px] border border-crm-line bg-crm-tint p-2">
+        {visible.length === 0 ? (
+          <span className="px-1.5 py-1 text-xs text-crm-muted">No matches</span>
+        ) : (
+          visible.map(opt => {
+            const checked = selectedSet.has(String(opt.value));
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={disabled || opt.disabled}
+                aria-pressed={checked}
+                onClick={() => toggle(String(opt.value))}
+                className={clsx(
+                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition disabled:opacity-45',
+                  checked
+                    ? 'border-crm-forest bg-crm-forest text-white'
+                    : 'border-crm-line-strong bg-crm-surface text-crm-ink-soft hover:bg-crm-bg',
+                )}
+              >
+                <span>{opt.label}</span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

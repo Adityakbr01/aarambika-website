@@ -10,7 +10,10 @@ import {
   Clock3,
   IndianRupee,
   Layers,
+  LayoutTemplate,
+  Mail,
   MapPin,
+  MessageSquare,
   Plus,
   RefreshCw,
 } from 'lucide-react';
@@ -18,12 +21,15 @@ import { hallCover } from '../../lib/api';
 import {
   BOOKING_STATUSES,
   getAllBookings,
+  getDashboardSummary,
   getFunctionsPage,
   getHallsPage,
+  pickNumber,
   type Booking,
   type FunctionItem,
   type Hall,
 } from './crmApi';
+import { useCrmAuth } from './crmAuth';
 import {
   addDaysISO,
   bookingCoversDate,
@@ -68,10 +74,12 @@ export default function CrmDashboard({
   navigate: CrmNavigate;
   onNewBooking: () => void;
 }) {
+  const { isAdmin, hasEmail } = useCrmAuth();
   const [selectedDate, setSelectedDate] = useState(() => todayISO());
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [halls, setHalls] = useState<Hall[]>([]);
   const [functions, setFunctions] = useState<FunctionItem[]>([]);
+  const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -80,14 +88,16 @@ export default function CrmDashboard({
     if (initial) setLoading(true);
     else setRefreshing(true);
     setError('');
-    const [bRes, hRes, fRes] = await Promise.allSettled([
+    const [bRes, hRes, fRes, dRes] = await Promise.allSettled([
       getAllBookings(true),
       getHallsPage({ perPage: 100 }),
       getFunctionsPage({ perPage: 100 }),
+      getDashboardSummary(),
     ]);
     if (bRes.status === 'fulfilled') setBookings(bRes.value);
     if (hRes.status === 'fulfilled') setHalls(hRes.value.items);
     if (fRes.status === 'fulfilled') setFunctions(fRes.value.items);
+    if (dRes.status === 'fulfilled') setSummary(dRes.value);
     if (bRes.status === 'rejected' && hRes.status === 'rejected' && fRes.status === 'rejected') {
       setError('We could not reach the live venue data right now.');
     }
@@ -159,6 +169,9 @@ export default function CrmDashboard({
 
   const today = todayISO();
   const activeFunctionsCount = functions.filter(f => String(f.functions_status).toLowerCase() === 'active').length;
+  const templateCount = pickNumber(summary, ['template_count', 'templates_count', 'templates', 'total_templates']) ?? 0;
+  const enquiryCount = pickNumber(summary, ['enquiry_count', 'enquiries_count', 'enquiries', 'total_enquiries']) ?? 0;
+  const newsletterCount = pickNumber(summary, ['newsletter_count', 'newsletters_count', 'newsletters', 'newsletter', 'total_newsletters']) ?? 0;
 
   const kpiTile = 'flex flex-col gap-1.5 rounded-[14px] border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-crm';
 
@@ -280,6 +293,37 @@ export default function CrmDashboard({
               </strong>
               <span className="text-[11.5px] text-crm-muted">{statusCounts.counts.Confirmed} confirmed · {statusCounts.counts.Pending} pending</span>
             </button>
+          </section>
+
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Marketing and inbox summary">
+            {isAdmin && (
+              <button type="button" className="flex items-center gap-3 rounded-[14px] border border-crm-line bg-crm-surface px-4 py-3 text-left transition hover:border-crm-gold-line hover:shadow-crm" onClick={() => navigate('/crm/templates')}>
+                <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-crm-forest-soft text-crm-forest"><LayoutTemplate size={17} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1">
+                  <small className="block text-[11px] font-semibold text-crm-muted">Message templates</small>
+                  <strong className="text-lg font-extrabold text-crm-forest-deep tabular-nums">{loading ? <span className={tw.skel} style={{ width: 32, height: 18 }} /> : templateCount}</strong>
+                </span>
+                <ArrowUpRight size={14} className="text-crm-muted" aria-hidden="true" />
+              </button>
+            )}
+            <button type="button" className="flex items-center gap-3 rounded-[14px] border border-crm-line bg-crm-surface px-4 py-3 text-left transition hover:border-crm-gold-line hover:shadow-crm" onClick={() => navigate('/crm/enquiries')}>
+              <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-[#faf3e4] text-crm-gold-ink"><MessageSquare size={17} aria-hidden="true" /></span>
+              <span className="min-w-0 flex-1">
+                <small className="block text-[11px] font-semibold text-crm-muted">Customer enquiries</small>
+                <strong className="text-lg font-extrabold text-crm-forest-deep tabular-nums">{loading ? <span className={tw.skel} style={{ width: 32, height: 18 }} /> : enquiryCount}</strong>
+              </span>
+              <ArrowUpRight size={14} className="text-crm-muted" aria-hidden="true" />
+            </button>
+            {hasEmail && (
+              <button type="button" className="flex items-center gap-3 rounded-[14px] border border-crm-line bg-crm-surface px-4 py-3 text-left transition hover:border-crm-gold-line hover:shadow-crm" onClick={() => navigate('/crm/newsletter')}>
+                <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-[#fbeee9] text-crm-terracotta"><Mail size={17} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1">
+                  <small className="block text-[11px] font-semibold text-crm-muted">Newsletter subscribers</small>
+                  <strong className="text-lg font-extrabold text-crm-forest-deep tabular-nums">{loading ? <span className={tw.skel} style={{ width: 32, height: 18 }} /> : newsletterCount}</strong>
+                </span>
+                <ArrowUpRight size={14} className="text-crm-muted" aria-hidden="true" />
+              </button>
+            )}
           </section>
 
           <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,0.9fr)]">
