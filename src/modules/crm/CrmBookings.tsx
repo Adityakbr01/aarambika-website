@@ -9,17 +9,19 @@ import clsx from 'clsx';
 import {
   AlertTriangle,
   CalendarDays,
-  CheckCircle2,
+  ChevronRight,
   Clock3,
-  IndianRupee,
-  Pencil,
+  Heart,
+  Layers,
   Plus,
   RefreshCw,
   Search,
+  Sparkles,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
-import { ApiError } from '../../lib/api';
+import { ApiError, hallCover } from '../../lib/api';
 import {
   BOOKING_STATUSES,
   createBooking,
@@ -41,15 +43,18 @@ import {
 import {
   bookingStatusTone,
   canonicalBookingStatus,
+  crmHallThumb,
   errorMessage,
-  formatCompactMoney,
   formatDateRange,
   formatMoney,
   initials,
+  monthKeyOf,
+  monthLabelLong,
   timeInputValue,
   timeLabel,
   todayISO,
 } from './crmUtils';
+import type { CrmNavigate } from './crmNav';
 import {
   ConfirmDialog,
   EmptyState,
@@ -63,7 +68,19 @@ import styles from './Crm.module.css';
 
 const PAGE_SIZE = 8;
 
-type BookingModalState = { mode: 'new' } | { mode: 'edit'; id: number } | null;
+export type BookingPrefill = {
+  fromDate?: string;
+  toDate?: string;
+  fullName?: string;
+  mobile?: string;
+  email?: string;
+  address?: string;
+  functionId?: string;
+  hallIds?: string[];
+  amount?: string;
+};
+
+type BookingModalState = { mode: 'new'; prefill?: BookingPrefill } | { mode: 'edit'; id: number } | null;
 
 type EditableTime = {
   key: string;
@@ -84,12 +101,20 @@ function emptyTime(): EditableTime {
 /* Bookings page                                                               */
 /* -------------------------------------------------------------------------- */
 
+function occasionGoldIcon(label: string) {
+  if (/engagement|anniversary|haldi|mehendi/i.test(label)) return <Heart size={18} strokeWidth={1.6} aria-hidden="true" />;
+  if (/wedding|reception/i.test(label)) return <Sparkles size={18} strokeWidth={1.6} aria-hidden="true" />;
+  return <CalendarDays size={18} strokeWidth={1.6} aria-hidden="true" />;
+}
+
 export default function CrmBookings({
-  autoNewRequest,
-  onAutoNewHandled,
+  refreshNonce = 0,
+  navigate,
+  onNewBooking,
 }: {
-  autoNewRequest: number;
-  onAutoNewHandled: () => void;
+  refreshNonce?: number;
+  navigate: CrmNavigate;
+  onNewBooking: () => void;
 }) {
   const { notify } = useToast();
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -103,8 +128,9 @@ export default function CrmBookings({
   const [auxError, setAuxError] = useState(false);
   const [modal, setModal] = useState<BookingModalState>(null);
   const [search, setSearch] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
+  const [areaFilter, setAreaFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [functionFilter, setFunctionFilter] = useState('');
   const [page, setPage] = useState(1);
   const [statusBusyId, setStatusBusyId] = useState<number | null>(null);
 
@@ -140,26 +166,20 @@ export default function CrmBookings({
   }, []);
 
   useEffect(() => {
-    void load(true, true);
-  }, [load]);
-
-  useEffect(() => {
-    if (autoNewRequest > 0) {
-      setModal({ mode: 'new' });
-      onAutoNewHandled();
-    }
-  }, [autoNewRequest, onAutoNewHandled]);
+    void load(true, bookings.length === 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, refreshNonce]);
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, functionFilter]);
+  }, [search, monthFilter, areaFilter, statusFilter]);
 
   const functionMap = useMemo(
     () => new Map(functions.map(item => [String(item.id), item.functions])),
     [functions],
   );
-  const hallMap = useMemo(
-    () => new Map(halls.map(item => [String(item.id), item.hall])),
+  const hallRecordMap = useMemo(
+    () => new Map(halls.map(item => [String(item.id), item])),
     [halls],
   );
 
@@ -168,35 +188,26 @@ export default function CrmBookings({
     [functionMap],
   );
   const hallName = useCallback(
-    (id: string) => hallMap.get(String(id)) || 'Hall #' + id,
-    [hallMap],
+    (id: string) => hallRecordMap.get(String(id))?.hall || 'Hall #' + id,
+    [hallRecordMap],
   );
 
-  const stats = useMemo(() => {
-    let pending = 0;
-    let confirmed = 0;
-    let value = 0;
-    for (const booking of bookings) {
-      const status = canonicalBookingStatus(booking.booking_status);
-      if (status === 'Pending') pending += 1;
-      if (status === 'Confirmed') confirmed += 1;
-      value += Number.isFinite(booking.booking_amount) ? booking.booking_amount : 0;
-    }
-    return { pending, confirmed, value };
+  const monthOptions = useMemo(() => {
+    const keys = Array.from(new Set(bookings.map(b => monthKeyOf(b.booking_from_date)).filter(Boolean))).sort().reverse();
+    return keys.map(key => ({ key, label: monthLabelLong(key) }));
   }, [bookings]);
 
-  const functionOptions = useMemo(() => {
-    const ids = Array.from(new Set(bookings.map(booking => booking.booking_function_id).filter(Boolean)));
-    return ids
-      .map(id => ({ id, label: functionName(id) }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [bookings, functionName]);
+  const areaOptions = useMemo(() => {
+    const list = halls.length ? halls : activeHalls;
+    return list.map(h => ({ id: String(h.id), label: h.hall }));
+  }, [halls, activeHalls]);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return bookings.filter(booking => {
       if (statusFilter && canonicalBookingStatus(booking.booking_status) !== statusFilter) return false;
-      if (functionFilter && String(booking.booking_function_id) !== functionFilter) return false;
+      if (monthFilter && monthKeyOf(booking.booking_from_date) !== monthFilter) return false;
+      if (areaFilter && !booking.booking_hall_ids.includes(areaFilter)) return false;
       if (!query) return true;
       const text = [
         booking.id,
@@ -209,17 +220,18 @@ export default function CrmBookings({
       ].join(' ').toLowerCase();
       return text.includes(query);
     });
-  }, [bookings, search, statusFilter, functionFilter, functionName, hallName]);
+  }, [bookings, search, monthFilter, areaFilter, statusFilter, functionName, hallName]);
 
   const lastPage = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, lastPage);
   const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const hasFilters = Boolean(search.trim() || statusFilter || functionFilter);
+  const hasFilters = Boolean(search.trim() || monthFilter || areaFilter || statusFilter);
 
   const clearFilters = () => {
     setSearch('');
+    setMonthFilter('');
+    setAreaFilter('');
     setStatusFilter('');
-    setFunctionFilter('');
   };
 
   const handleStatusChange = async (booking: Booking, nextStatus: string) => {
@@ -244,50 +256,25 @@ export default function CrmBookings({
     void load(true, false);
   };
 
-  const statCards = [
-    { label: 'Total bookings', value: String(bookings.length), icon: CalendarDays },
-    { label: 'Pending', value: String(stats.pending), icon: Clock3 },
-    { label: 'Confirmed', value: String(stats.confirmed), icon: CheckCircle2 },
-    { label: 'Booking value', value: formatCompactMoney(stats.value), icon: IndianRupee, title: formatMoney(stats.value) },
-  ];
-
   return (
     <div className={styles.page}>
-      <header className={styles.pageHead}>
+      <header className={styles.pageHeaderRow}>
         <div>
-          <p className={styles.pageEyebrow}>Guest reservations</p>
-          <h1 className={styles.pageTitle}>Bookings</h1>
-          <p className={styles.pageSubtitle}>
-            Every enquiry, confirmation and event day — kept in one clear, searchable list.
-          </p>
+          <h1 className={styles.pageHeading}>Bookings</h1>
+          <p className={styles.pageSubheading}>Search, filter and manage guest reservations.</p>
         </div>
-        <div className={styles.pageActions}>
+        <div className={styles.pageHeaderControls}>
           <button
             type="button"
-            className={styles.btnSoft}
+            className={styles.btnSoftSm}
             onClick={() => void load(true, false)}
             disabled={refreshing || loading}
           >
-            {refreshing ? <Spinner size={16} /> : <RefreshCw size={16} aria-hidden="true" />}
+            {refreshing ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
             Refresh
-          </button>
-          <button type="button" className={styles.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
-            <Plus size={17} aria-hidden="true" /> New booking
           </button>
         </div>
       </header>
-
-      <section className={styles.miniStatGrid} aria-label="Bookings summary">
-        {statCards.map(({ label, value, icon: Icon, title }) => (
-          <article key={label} className={styles.miniStat}>
-            <span className={styles.miniStatIcon}><Icon size={18} aria-hidden="true" /></span>
-            <span>
-              <small>{label}</small>
-              <strong title={title}>{value}</strong>
-            </span>
-          </article>
-        ))}
-      </section>
 
       {auxError && (
         <div className={styles.noticeWarning} role="status">
@@ -299,49 +286,68 @@ export default function CrmBookings({
         </div>
       )}
 
-      <section className={clsx(styles.card, styles.catalogCard)}>
-        <div className={styles.bookingToolbar}>
-          <div className={styles.filterSearch}>
-            <Search size={17} className={styles.searchIcon} aria-hidden="true" />
-            <input
-              className={styles.searchInput}
-              type="search"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-              placeholder="Search guest, mobile, function or hall…"
-              aria-label="Search bookings"
-            />
-            {search && (
-              <button type="button" className={styles.searchClear} onClick={() => setSearch('')} aria-label="Clear search">
-                <X size={15} />
-              </button>
-            )}
-          </div>
-          <select
-            className={clsx(styles.select, styles.filterSelect)}
-            value={statusFilter}
-            onChange={event => setStatusFilter(event.target.value)}
-            aria-label="Filter by status"
-          >
-            <option value="">All statuses</option>
-            {BOOKING_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
-          </select>
-          <select
-            className={clsx(styles.select, styles.filterSelect)}
-            value={functionFilter}
-            onChange={event => setFunctionFilter(event.target.value)}
-            aria-label="Filter by function"
-          >
-            <option value="">All functions</option>
-            {functionOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-          {hasFilters && (
-            <button type="button" className={styles.btnGhostSm} onClick={clearFilters}>
-              <X size={14} aria-hidden="true" /> Clear
+      <section className={styles.bookingFilterBar} aria-label="Filter bookings">
+        <div className={styles.filterSearch}>
+          <Search size={16} className={styles.searchIcon} aria-hidden="true" />
+          <input
+            className={styles.searchInput}
+            type="search"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="Search bookings"
+            aria-label="Search bookings"
+          />
+          {search && (
+            <button type="button" className={styles.searchClear} onClick={() => setSearch('')} aria-label="Clear search">
+              <X size={15} />
             </button>
           )}
         </div>
 
+        <label className={styles.filterChipSelect}>
+          <CalendarDays size={15} aria-hidden="true" />
+          <select
+            value={monthFilter}
+            onChange={event => setMonthFilter(event.target.value)}
+            aria-label="Filter by month"
+          >
+            <option value="">All months</option>
+            {monthOptions.map(opt => <option key={opt.key} value={opt.key}>{opt.label}</option>)}
+          </select>
+        </label>
+
+        <label className={styles.filterChipSelect}>
+          <Layers size={15} aria-hidden="true" />
+          <select
+            value={areaFilter}
+            onChange={event => setAreaFilter(event.target.value)}
+            aria-label="Filter by venue area"
+          >
+            <option value="">All areas</option>
+            {areaOptions.map(opt => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
+          </select>
+        </label>
+
+        <label className={styles.filterChipSelect}>
+          <Tag size={15} aria-hidden="true" />
+          <select
+            value={statusFilter}
+            onChange={event => setStatusFilter(event.target.value)}
+            aria-label="Filter by status"
+          >
+            <option value="">Status</option>
+            {BOOKING_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+          </select>
+        </label>
+
+        {hasFilters && (
+          <button type="button" className={styles.btnGhostSm} onClick={clearFilters}>
+            <X size={14} aria-hidden="true" /> Clear
+          </button>
+        )}
+      </section>
+
+      <section className={clsx(styles.card, styles.bookingsLuxuryCard)}>
         {loading ? (
           <LoadingState label="Loading bookings…" />
         ) : error && bookings.length === 0 ? (
@@ -359,10 +365,10 @@ export default function CrmBookings({
           <EmptyState
             icon={<CalendarDays size={24} />}
             title="No bookings yet"
-            message="When a guest reserves a date, their booking will appear here. You can also add one manually."
+            message="When a guest reserves a date, their booking will appear here. Use New booking to add one."
             action={
-              <button type="button" className={styles.btnPrimary} onClick={() => setModal({ mode: 'new' })}>
-                <Plus size={16} aria-hidden="true" /> New booking
+              <button type="button" className={styles.btnPrimary} onClick={onNewBooking}>
+                New booking
               </button>
             }
           />
@@ -370,7 +376,7 @@ export default function CrmBookings({
           <EmptyState
             icon={<Search size={24} />}
             title="No bookings match these filters"
-            message="Try a different name, number or function — or clear the filters to see every booking."
+            message="Try a different name, month, area or status — or clear filters to view every booking."
             action={
               <button type="button" className={styles.btnSoft} onClick={clearFilters}>
                 Clear filters
@@ -378,118 +384,124 @@ export default function CrmBookings({
             }
           />
         ) : (
-          <>
-            {error && (
-              <div className={styles.noticeWarning} role="status">
-                <AlertTriangle size={17} aria-hidden="true" />
-                <span>{error}</span>
-                <button type="button" className={styles.noticeAction} onClick={() => void load(true, false)}>
-                  Retry
-                </button>
-              </div>
-            )}
-            <div className={styles.tableScroll}>
-              <table className={clsx(styles.table, styles.bookingTable)}>
-                <thead>
-                  <tr>
-                    <th>Guest</th>
-                    <th>Event &amp; schedule</th>
-                    <th>Halls</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th className={styles.thRight}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paged.map(booking => {
-                    const currentStatus = canonicalBookingStatus(booking.booking_status);
-                    const tone = bookingStatusTone(currentStatus);
-                    const busy = statusBusyId === booking.id;
-                    const hallNames = booking.booking_hall_ids.map(hallName);
-                    return (
-                      <tr key={booking.id}>
-                        <td>
-                          <div className={styles.personCell}>
-                            <span className={styles.personAvatar} aria-hidden="true">{initials(booking.booking_full_name)}</span>
-                            <span>
-                              <strong>{booking.booking_full_name || 'Unnamed guest'}</strong>
-                              <small>{booking.booking_mobile_no || 'No mobile number'}</small>
-                              {booking.booking_email_id && <small>{booking.booking_email_id}</small>}
-                            </span>
-                          </div>
-                        </td>
-                        <td>
-                          <span className={styles.cellStrong}>{functionName(booking.booking_function_id)}</span>
-                          <small className={styles.cellSub}>
-                            {formatDateRange(booking.booking_from_date, booking.booking_to_date)}
+          <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Bookings list">
+            <table className={clsx(styles.table, styles.bookingsLuxuryTable)}>
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Occasion</th>
+                  <th>Event date</th>
+                  <th>Venue areas</th>
+                  <th className={styles.thRight}>Amount</th>
+                  <th>Status</th>
+                  <th aria-label="Open details" />
+                </tr>
+              </thead>
+              <tbody>
+                {paged.map(booking => {
+                  const currentStatus = canonicalBookingStatus(booking.booking_status);
+                  const tone = bookingStatusTone(currentStatus);
+                  const busy = statusBusyId === booking.id;
+                  const fnLabel = functionName(booking.booking_function_id);
+                  const hallNamesList = booking.booking_hall_ids.map(hallName);
+                  const firstHall = booking.booking_hall_ids[0] ? hallRecordMap.get(String(booking.booking_hall_ids[0])) : undefined;
+                  const thumb = crmHallThumb(firstHall?.hall || '', firstHall ? hallCover(firstHall, '') : '');
+                  return (
+                    <tr
+                      key={booking.id}
+                      className={styles.bookingClickableRow}
+                      onClick={() => navigate(`/crm/bookings/${booking.id}`)}
+                    >
+                      <td data-label="Customer">
+                        <div className={styles.luxCustomer}>
+                          <span className={styles.personAvatar} aria-hidden="true">{initials(booking.booking_full_name || 'G')}</span>
+                          <span>
+                            <strong>{booking.booking_full_name || 'Unnamed guest'}</strong>
+                            <small>{booking.booking_mobile_no || 'No mobile'}</small>
+                          </span>
+                        </div>
+                      </td>
+                      <td data-label="Occasion">
+                        <div className={styles.luxOccasion}>
+                          <span className={styles.goldLineIcon}>{occasionGoldIcon(fnLabel)}</span>
+                          <span>{fnLabel}</span>
+                        </div>
+                      </td>
+                      <td data-label="Event date">
+                        <div className={styles.luxDate}>
+                          <CalendarDays size={14} strokeWidth={1.6} aria-hidden="true" />
+                          <span>{formatDateRange(booking.booking_from_date, booking.booking_to_date)}</span>
+                        </div>
+                        {booking.times.length > 0 && (
+                          <small className={styles.luxTimeHint}>
+                            {booking.times.map(t => timeLabel(t.booking_from_time) + '–' + timeLabel(t.booking_to_time)).join(', ')}
                           </small>
-                          {booking.times.length > 0 && (
-                            <div className={styles.timeChips}>
-                              {booking.times.map((time, index) => (
-                                <span key={time.id ?? index} className={styles.timeChip}>
-                                  <Clock3 size={12} aria-hidden="true" />
-                                  {timeLabel(time.booking_from_time)} – {timeLabel(time.booking_to_time)}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          {hallNames.length ? (
-                            <div className={styles.hallChips}>
-                              {hallNames.map(name => <span key={name} className={styles.hallChip}>{name}</span>)}
-                            </div>
-                          ) : (
-                            <span className={styles.mutedText}>Not assigned</span>
-                          )}
-                        </td>
-                        <td className={styles.cellAmount}>{formatMoney(booking.booking_amount)}</td>
-                        <td>
-                          <div className={styles.statusCell}>
-                            <select
-                              className={clsx(styles.statusSelect, styles['status_' + tone])}
-                              value={currentStatus}
-                              onChange={event => void handleStatusChange(booking, event.target.value)}
-                              disabled={busy || statusBusyId !== null}
-                              aria-label={'Booking status for ' + (booking.booking_full_name || 'booking #' + booking.id)}
-                            >
-                              {BOOKING_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
-                            </select>
-                            {busy && <Spinner size={15} />}
-                          </div>
-                        </td>
-                        <td>
-                          <div className={styles.rowActions}>
-                            <button
-                              type="button"
-                              className={styles.btnSoftSm}
-                              onClick={() => setModal({ mode: 'edit', id: booking.id })}
-                            >
-                              <Pencil size={14} aria-hidden="true" /> Edit
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <Pagination
-              page={safePage}
-              lastPage={lastPage}
-              total={filtered.length}
-              from={filtered.length ? (safePage - 1) * PAGE_SIZE + 1 : null}
-              to={Math.min(safePage * PAGE_SIZE, filtered.length)}
-              onChange={nextPage => setPage(nextPage)}
-            />
-          </>
+                        )}
+                      </td>
+                      <td data-label="Venue areas">
+                        <div className={styles.luxAreas}>
+                          <span className={styles.hallThumbChip}>
+                            <img src={thumb} alt="" className={styles.luxAreaThumb} />
+                          </span>
+                          <span>{hallNamesList.length ? hallNamesList.join(' + ') : 'Not assigned'}</span>
+                        </div>
+                      </td>
+                      <td data-label="Amount" className={clsx(styles.thRight, styles.cellAmount)}>
+                        {formatMoney(booking.booking_amount)}
+                      </td>
+                      <td data-label="Status" onClick={event => event.stopPropagation()}>
+                        <div className={styles.statusCell}>
+                          <select
+                            className={clsx(styles.statusSelect, styles['status_' + tone])}
+                            value={currentStatus}
+                            onChange={event => void handleStatusChange(booking, event.target.value)}
+                            disabled={busy || statusBusyId !== null}
+                            aria-label={'Booking status for ' + (booking.booking_full_name || 'booking #' + booking.id)}
+                          >
+                            {BOOKING_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+                          </select>
+                          {busy && <Spinner size={14} />}
+                        </div>
+                      </td>
+                      <td className={styles.thRight}>
+                        <button
+                          type="button"
+                          className={styles.rowChevronBtn}
+                          onClick={event => {
+                            event.stopPropagation();
+                            navigate(`/crm/bookings/${booking.id}`);
+                          }}
+                          aria-label={'View details for ' + (booking.booking_full_name || 'booking #' + booking.id)}
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
+
+      {filtered.length > 0 && (
+        <div className={styles.luxPaginationWrap}>
+          <Pagination
+            page={safePage}
+            lastPage={lastPage}
+            total={filtered.length}
+            from={filtered.length ? (safePage - 1) * PAGE_SIZE + 1 : null}
+            to={Math.min(safePage * PAGE_SIZE, filtered.length)}
+            onChange={nextPage => setPage(nextPage)}
+          />
+        </div>
+      )}
 
       {modal && (
         <BookingFormModal
           bookingId={modal.mode === 'edit' ? modal.id : 'new'}
+          prefill={modal.mode === 'new' ? modal.prefill : undefined}
           activeFunctions={activeFunctions}
           activeHalls={activeHalls}
           allFunctions={functions}
@@ -503,11 +515,12 @@ export default function CrmBookings({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Booking create / edit dialog                                                */
+/* Booking create / edit dialog (exported for global + detail reuse)           */
 /* -------------------------------------------------------------------------- */
 
-function BookingFormModal({
+export function BookingFormModal({
   bookingId,
+  prefill,
   activeFunctions,
   activeHalls,
   allFunctions,
@@ -516,6 +529,7 @@ function BookingFormModal({
   onSaved,
 }: {
   bookingId: number | 'new';
+  prefill?: BookingPrefill;
   activeFunctions: FunctionItem[];
   activeHalls: Hall[];
   allFunctions: FunctionItem[];
@@ -526,15 +540,15 @@ function BookingFormModal({
   const isEdit = bookingId !== 'new';
   const { notify } = useToast();
 
-  const [fromDate, setFromDate] = useState(todayISO());
-  const [toDate, setToDate] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [email, setEmail] = useState('');
-  const [address, setAddress] = useState('');
-  const [functionId, setFunctionId] = useState('');
-  const [hallIds, setHallIds] = useState<string[]>([]);
-  const [amount, setAmount] = useState('');
+  const [fromDate, setFromDate] = useState(prefill?.fromDate || todayISO());
+  const [toDate, setToDate] = useState(prefill?.toDate || '');
+  const [fullName, setFullName] = useState(prefill?.fullName || '');
+  const [mobile, setMobile] = useState(prefill?.mobile || '');
+  const [email, setEmail] = useState(prefill?.email || '');
+  const [address, setAddress] = useState(prefill?.address || '');
+  const [functionId, setFunctionId] = useState(prefill?.functionId || '');
+  const [hallIds, setHallIds] = useState<string[]>(prefill?.hallIds || []);
+  const [amount, setAmount] = useState(prefill?.amount || '');
   const [status, setStatus] = useState('Pending');
   const [times, setTimes] = useState<EditableTime[]>([]);
   const [initialLoading, setInitialLoading] = useState(isEdit);

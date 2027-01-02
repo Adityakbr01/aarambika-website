@@ -16,9 +16,11 @@ import {
   BOOKING_STATUSES,
   getAllBookings,
   getBookingReport,
+  getEnquiryReport,
   getFunctionsPage,
   getHallsPage,
   normalizeBooking,
+  normalizeEnquiry,
   type Booking,
   type BookingReportParams,
   type FunctionItem,
@@ -254,19 +256,51 @@ export default function CrmReports() {
     return prev.toISOString().slice(0, 8) + String(last).padStart(2, '0');
   }, []);
 
+  const [exportingEnquiries, setExportingEnquiries] = useState(false);
+
+  const exportEnquiriesCsv = async () => {
+    setExportingEnquiries(true);
+    try {
+      const response = await getEnquiryReport({
+        start_date: fromDate,
+        end_date: toDate,
+      });
+      const raw = extractList<unknown>(response, ['enquiries', 'enquiry', 'report', 'reports']);
+      const list = raw.map(normalizeEnquiry).filter((item): item is NonNullable<typeof item> => item !== null);
+      if (!list.length) {
+        notify('No enquiries found for the selected date range.', 'info');
+        return;
+      }
+      const header = ['ID', 'Name', 'Mobile', 'Email', 'Service', 'Message', 'Status', 'Source', 'Created At'];
+      const body = list.map(e => [e.id, e.name, e.mobile, e.email, e.service, e.message, e.status, e.from, e.created_at]);
+      downloadCsv(`aarambika-enquiries_${fromDate}_to_${toDate}.csv`, [header, ...body]);
+      notify('Enquiry report exported as CSV.', 'success');
+    } catch (err) {
+      notify(errorMessage(err, 'Could not fetch enquiry report right now.'), 'error');
+    } finally {
+      setExportingEnquiries(false);
+    }
+  };
+
   return (
     <div className={styles.page}>
-      <header className={styles.pageHead}>
+      <header className={styles.pageHeaderRow}>
         <div>
-          <p className={styles.pageEyebrow}>Insights</p>
-          <h1 className={styles.pageTitle}>Booking reports</h1>
-          <p className={styles.pageSubtitle}>
-            Filter bookings by date range and status, see the totals, and export a clean CSV for your records.
-          </p>
+          <h1 className={styles.pageHeading}>Booking reports</h1>
+          <p className={styles.pageSubheading}>Filter bookings by date and status, then export CSV reports.</p>
         </div>
-        <div className={styles.pageActions}>
-          <button type="button" className={styles.btnSoft} onClick={exportCsv} disabled={rows.length === 0 || loading}>
-            <Download size={16} aria-hidden="true" /> Export CSV
+        <div className={styles.pageHeaderControls}>
+          <button
+            type="button"
+            className={styles.btnSoftSm}
+            onClick={() => void exportEnquiriesCsv()}
+            disabled={exportingEnquiries}
+          >
+            {exportingEnquiries ? <Spinner size={14} /> : <Download size={14} aria-hidden="true" />}
+            Enquiry CSV
+          </button>
+          <button type="button" className={styles.btnPrimary} onClick={exportCsv} disabled={rows.length === 0 || loading}>
+            <Download size={15} aria-hidden="true" /> Export Bookings CSV
           </button>
         </div>
       </header>

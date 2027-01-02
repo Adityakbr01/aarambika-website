@@ -10,34 +10,35 @@ import clsx from 'clsx';
 import {
   AlertTriangle,
   Ban,
-  Building2,
+  Briefcase,
+  Cake,
+  CalendarDays,
   CheckCircle2,
+  Heart,
   ImagePlus,
-  Images,
-  Layers,
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Sparkles,
   Trash2,
   Upload,
-  X,
+  Wine,
 } from 'lucide-react';
 import {
+  hallCover,
   noImageUrl,
   resolveImageUrl,
   type FunctionImage,
   type FunctionItem,
   type Hall,
   type HallImage,
-  type PaginationMeta,
 } from '../../lib/api';
 import {
   createFunctionItem,
   createHall,
   deleteFunctionImage,
   deleteHallImage,
+  getAllBookings,
   getFunctionItem,
   getFunctionsPage,
   getHall,
@@ -46,18 +47,25 @@ import {
   setHallStatus,
   updateFunctionItem,
   updateHall,
+  type Booking,
   type CatalogImagePayload,
   type CatalogKind,
   type CatalogPayload,
 } from './crmApi';
-import { activeStatusTone, errorMessage } from './crmUtils';
 import {
-  Badge,
+  bookingCoversDate,
+  canonicalBookingStatus,
+  crmHallThumb,
+  errorMessage,
+  formatDate,
+  todayISO,
+} from './crmUtils';
+import type { EventsAreasFocus } from './crmNav';
+import {
   ConfirmDialog,
   EmptyState,
   LoadingState,
   Modal,
-  Pagination,
   Spinner,
   useToast,
 } from './crmUi';
@@ -69,46 +77,30 @@ import styles from './Crm.module.css';
 
 const CATALOG_CONFIG = {
   hall: {
-    singular: 'Hall',
-    plural: 'Halls',
+    singular: 'Area',
+    plural: 'Venue areas',
     eyebrow: 'Venue spaces',
-    title: 'Halls',
-    subtitle: 'Manage the spaces guests can book, with their photos, order and availability.',
-    searchPlaceholder: 'Search halls by name…',
-    nameLabel: 'Hall name',
-    namePlaceholder: 'e.g. Grand Convention Hall',
-    emptyTitle: 'No halls found',
-    emptyMessage: 'Try a different search, or add a new hall to the venue.',
-    addLabel: 'Add hall',
-    modalCreateTitle: 'Add a new hall',
-    modalEditTitle: 'Edit hall',
+    nameLabel: 'Area / hall name',
+    namePlaceholder: 'e.g. Grand Hall',
+    modalCreateTitle: 'Add venue area',
+    modalEditTitle: 'Edit venue area',
     modalSubtitle: 'Name the space, set its availability and curate the photo gallery.',
-    imageLabel: 'Hall photos',
-    imageEmpty: 'No photos yet. Add a few images so guests can see this space.',
+    imageLabel: 'Area photos',
+    imageEmpty: 'No photos yet. Add images so guests can see this space.',
     imageKind: 'Hall',
-    totalLabel: 'Total halls',
-    entityIcon: Building2,
   },
   function: {
-    singular: 'Function',
-    plural: 'Functions',
+    singular: 'Event',
+    plural: 'Event types',
     eyebrow: 'Celebrations',
-    title: 'Functions',
-    subtitle: 'Manage the occasions the venue hosts, with their photos, order and availability.',
-    searchPlaceholder: 'Search functions by name…',
-    nameLabel: 'Function name',
+    nameLabel: 'Event type name',
     namePlaceholder: 'e.g. Wedding Reception',
-    emptyTitle: 'No functions found',
-    emptyMessage: 'Try a different search, or add a new function to the venue.',
-    addLabel: 'Add function',
-    modalCreateTitle: 'Add a new function',
-    modalEditTitle: 'Edit function',
+    modalCreateTitle: 'Add event type',
+    modalEditTitle: 'Edit event type',
     modalSubtitle: 'Name the occasion, set its availability and curate the photo gallery.',
-    imageLabel: 'Function photos',
-    imageEmpty: 'No photos yet. Add a few images so guests can see this occasion.',
+    imageLabel: 'Event photos',
+    imageEmpty: 'No photos yet. Add images so guests can see this occasion.',
     imageKind: 'Function',
-    totalLabel: 'Total functions',
-    entityIcon: Sparkles,
   },
 } as const;
 
@@ -147,347 +139,282 @@ function imageStatusOf(kind: CatalogKind, image: CatalogImage): string {
   );
 }
 
-function coverOf(kind: CatalogKind, item: CatalogItem): string {
-  const images = [...itemImages(item)].sort((a, b) => imageSort(kind, a) - imageSort(kind, b));
-  const preferred = images.find(image => imageStatusOf(kind, image).toLowerCase() !== 'inactive') || images[0];
-  return preferred ? resolveImageUrl(imageName(kind, preferred), CATALOG_CONFIG[kind].imageKind, '') : '';
+function eventTypeIcon(name: string) {
+  if (/birthday|cake|milestone/i.test(name)) return <Cake size={22} strokeWidth={1.45} aria-hidden="true" />;
+  if (/corporate|conference|seminar|launch|office/i.test(name)) return <Briefcase size={22} strokeWidth={1.45} aria-hidden="true" />;
+  if (/reception|cocktail|sangeet|party/i.test(name)) return <Wine size={22} strokeWidth={1.45} aria-hidden="true" />;
+  if (/engagement|anniversary|haldi|mehendi|wedding/i.test(name)) return <Heart size={22} strokeWidth={1.45} aria-hidden="true" />;
+  return <Sparkles size={22} strokeWidth={1.45} aria-hidden="true" />;
 }
 
-function CatalogThumb({ src, alt, className }: { src: string; alt: string; className?: string }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <img
-      className={className}
-      src={!src || failed ? noImageUrl() : src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
-const EMPTY_PAGINATION: PaginationMeta = {
-  currentPage: 1,
-  lastPage: 1,
-  perPage: 10,
-  total: 0,
-  from: null,
-  to: null,
-};
-
 /* -------------------------------------------------------------------------- */
-/* Catalog page                                                                */
+/* Unified Events & Areas page (matching Mockup Images 6 & 8)                  */
 /* -------------------------------------------------------------------------- */
 
-type ModalState = { itemId: number | 'new' } | null;
+type ModalState = { kind: CatalogKind; itemId: number | 'new' } | null;
 
-export default function CrmCatalog({ kind }: { kind: CatalogKind }) {
-  const config = CATALOG_CONFIG[kind];
+export default function CrmCatalog({ focus = 'both' }: { focus?: EventsAreasFocus }) {
   const { notify } = useToast();
-  const EntityIcon = config.entityIcon;
-
-  const [items, setItems] = useState<CatalogItem[]>([]);
-  const [pagination, setPagination] = useState<PaginationMeta>(EMPTY_PAGINATION);
-  const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [refreshToken, setRefreshToken] = useState(0);
+  const [selectedDate, setSelectedDate] = useState(() => todayISO());
+  const [functions, setFunctions] = useState<FunctionItem[]>([]);
+  const [halls, setHalls] = useState<Hall[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
-  const [statusBusyId, setStatusBusyId] = useState<number | null>(null);
+  const [statusBusyKey, setStatusBusyKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    setItems([]);
-    setPagination(EMPTY_PAGINATION);
-    setPage(1);
-    setSearchInput('');
-    setQuery('');
+  const load = async (initial = false) => {
+    if (initial) setLoading(true);
+    else setRefreshing(true);
     setError('');
-    setModal(null);
-    setRefreshToken(token => token + 1);
-  }, [kind]);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError('');
-    const request = kind === 'hall'
-      ? getHallsPage({ page, search: query, perPage: 10 })
-      : getFunctionsPage({ page, search: query, perPage: 10 });
-    request
-      .then(result => {
-        if (!active) return;
-        setItems(result.items);
-        setPagination(result.pagination);
-      })
-      .catch(err => {
-        if (!active) return;
-        setError(errorMessage(err, 'We could not load ' + config.plural.toLowerCase() + ' right now.'));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [kind, page, query, refreshToken, config.plural]);
-
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const next = searchInput.trim();
-    if (page !== 1) setPage(1);
-    if (next === query) setRefreshToken(token => token + 1);
-    else setQuery(next);
-  };
-
-  const clearSearch = () => {
-    setSearchInput('');
-    if (query) {
-      setPage(1);
-      setQuery('');
+    const [fnRes, hallRes, bRes] = await Promise.allSettled([
+      getFunctionsPage({ page: 1, perPage: 100 }),
+      getHallsPage({ page: 1, perPage: 100 }),
+      getAllBookings(false),
+    ]);
+    if (fnRes.status === 'fulfilled') setFunctions(fnRes.value.items);
+    if (hallRes.status === 'fulfilled') setHalls(hallRes.value.items);
+    if (bRes.status === 'fulfilled') setBookings(bRes.value);
+    if (fnRes.status === 'rejected' && hallRes.status === 'rejected') {
+      setError('Could not load event types or venue areas right now.');
     }
+    setLoading(false);
+    setRefreshing(false);
   };
 
-  const handleSaved = () => {
-    setModal(null);
-    if (page !== 1) setPage(1);
-    setRefreshToken(token => token + 1);
-  };
+  useEffect(() => {
+    void load(true);
+  }, []);
 
-  const toggleStatus = async (item: CatalogItem) => {
-    if (statusBusyId !== null) return;
+  const bookedHallIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const b of bookings) {
+      if (canonicalBookingStatus(b.booking_status) === 'Cancel') continue;
+      if (!bookingCoversDate(b, selectedDate)) continue;
+      b.booking_hall_ids.forEach(id => ids.add(String(id)));
+    }
+    return ids;
+  }, [bookings, selectedDate]);
+
+  const toggleStatus = async (kind: CatalogKind, item: CatalogItem) => {
+    const busyKey = kind + '-' + item.id;
+    if (statusBusyKey !== null) return;
     const current = itemStatus(kind, item);
     const next = current.toLowerCase() === 'active' ? 'Inactive' : 'Active';
-    setStatusBusyId(item.id);
+    setStatusBusyKey(busyKey);
     try {
-      if (kind === 'hall') await setHallStatus(item.id, next);
-      else await setFunctionStatus(item.id, next);
-      setItems(prev => prev.map(row => {
-        if (row.id !== item.id) return row;
-        return kind === 'hall'
-          ? ({ ...(row as Hall), hall_status: next } as CatalogItem)
-          : ({ ...(row as FunctionItem), functions_status: next } as CatalogItem);
-      }));
+      if (kind === 'hall') {
+        await setHallStatus(item.id, next);
+        setHalls(prev => prev.map(row => row.id === item.id ? { ...row, hall_status: next } : row));
+      } else {
+        await setFunctionStatus(item.id, next);
+        setFunctions(prev => prev.map(row => row.id === item.id ? { ...row, functions_status: next } : row));
+      }
       notify(itemName(kind, item) + ' is now ' + next.toLowerCase() + '.', 'success');
     } catch (err) {
       notify(errorMessage(err, 'Could not update the status. Please try again.'), 'error');
     } finally {
-      setStatusBusyId(null);
+      setStatusBusyKey(null);
     }
   };
 
-  const pageActive = useMemo(
-    () => items.filter(item => itemStatus(kind, item).toLowerCase() === 'active').length,
-    [items, kind],
-  );
-  const pageInactive = items.length - pageActive;
-  const pagePhotos = useMemo(
-    () => items.reduce((sum, item) => sum + itemImages(item).length, 0),
-    [items],
-  );
+  const showFunctions = focus !== 'halls';
+  const showHalls = focus !== 'functions';
 
   return (
     <div className={styles.page}>
-      <header className={styles.pageHead}>
-        <div>
-          <p className={styles.pageEyebrow}>{config.eyebrow}</p>
-          <h1 className={styles.pageTitle}>{config.title}</h1>
-          <p className={styles.pageSubtitle}>{config.subtitle}</p>
+      <header className={styles.eventsHeroCard}>
+        <div className={styles.eventsHeroCopy}>
+          <h1 className={styles.pageHeading}>Events &amp; areas</h1>
+          <p className={styles.pageSubheading}>
+            Curate event types, venue spaces, photo galleries and live availability.
+          </p>
+          <div className={styles.eventsBannerTools}>
+            <label className={styles.eventsDateChip}>
+              <CalendarDays size={14} aria-hidden="true" />
+              <span>Availability: {formatDate(selectedDate)}</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={e => e.target.value && setSelectedDate(e.target.value)}
+                aria-label="Check venue area availability on date"
+              />
+            </label>
+            <button
+              type="button"
+              className={styles.btnSoftSm}
+              onClick={() => void load(false)}
+              disabled={refreshing || loading}
+            >
+              {refreshing ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
+              Refresh
+            </button>
+          </div>
         </div>
-        <div className={styles.pageActions}>
-          <button
-            type="button"
-            className={styles.btnSoft}
-            onClick={() => setRefreshToken(token => token + 1)}
-            disabled={loading}
-          >
-            {loading ? <Spinner size={16} /> : <RefreshCw size={16} aria-hidden="true" />}
-            Refresh
-          </button>
-          <button type="button" className={styles.btnPrimary} onClick={() => setModal({ itemId: 'new' })}>
-            <Plus size={17} aria-hidden="true" /> {config.addLabel}
-          </button>
+        <div className={styles.eventsHeroArtBox} aria-hidden="true">
+          <img src="/images/crm/events-areas-banner.webp" alt="" className={styles.eventsHeroArt} />
         </div>
       </header>
 
-      <section className={styles.miniStatGrid} aria-label={config.plural + ' summary'}>
-        <article className={styles.miniStat}>
-          <span className={styles.miniStatIcon}><Layers size={18} aria-hidden="true" /></span>
-          <span>
-            <small>{config.totalLabel}</small>
-            <strong>{pagination.total}</strong>
-          </span>
-        </article>
-        <article className={styles.miniStat}>
-          <span className={styles.miniStatIcon}><CheckCircle2 size={18} aria-hidden="true" /></span>
-          <span>
-            <small>Active on this page</small>
-            <strong>{pageActive}</strong>
-          </span>
-        </article>
-        <article className={styles.miniStat}>
-          <span className={styles.miniStatIcon}><Ban size={18} aria-hidden="true" /></span>
-          <span>
-            <small>Inactive on this page</small>
-            <strong>{pageInactive}</strong>
-          </span>
-        </article>
-        <article className={styles.miniStat}>
-          <span className={styles.miniStatIcon}><Images size={18} aria-hidden="true" /></span>
-          <span>
-            <small>Photos on this page</small>
-            <strong>{pagePhotos}</strong>
-          </span>
-        </article>
-      </section>
-
-      <section className={clsx(styles.card, styles.catalogCard)}>
-        <div className={styles.catalogToolbar}>
-          <form className={styles.searchForm} onSubmit={submitSearch} role="search">
-            <Search size={17} className={styles.searchIcon} aria-hidden="true" />
-            <input
-              className={styles.searchInput}
-              type="search"
-              value={searchInput}
-              onChange={event => setSearchInput(event.target.value)}
-              placeholder={config.searchPlaceholder}
-              aria-label={config.searchPlaceholder}
-            />
-            {searchInput && (
-              <button type="button" className={styles.searchClear} onClick={clearSearch} aria-label="Clear search">
-                <X size={15} />
-              </button>
-            )}
-            <button type="submit" className={styles.searchSubmit}>Search</button>
-          </form>
-          {query && (
-            <p className={styles.searchNote}>
-              Results for <strong>“{query}”</strong>
-            </p>
-          )}
-        </div>
-
-        {loading ? (
-          <LoadingState label={'Loading ' + config.plural.toLowerCase() + '…'} />
-        ) : error && items.length === 0 ? (
+      {loading ? (
+        <section className={styles.card}><LoadingState label="Loading events & areas…" /></section>
+      ) : error ? (
+        <section className={styles.card}>
           <EmptyState
             icon={<AlertTriangle size={24} />}
-            title={'Could not load ' + config.plural.toLowerCase()}
+            title="Could not load catalog"
             message={error}
             action={
-              <button type="button" className={styles.btnPrimary} onClick={() => setRefreshToken(token => token + 1)}>
-                <RefreshCw size={16} aria-hidden="true" /> Try again
+              <button type="button" className={styles.btnPrimary} onClick={() => void load(true)}>
+                <RefreshCw size={15} aria-hidden="true" /> Retry
               </button>
             }
           />
-        ) : items.length === 0 ? (
-          <EmptyState
-            icon={<EntityIcon size={24} />}
-            title={config.emptyTitle}
-            message={config.emptyMessage}
-            action={
-              <button type="button" className={styles.btnPrimary} onClick={() => setModal({ itemId: 'new' })}>
-                <Plus size={16} aria-hidden="true" /> {config.addLabel}
-              </button>
-            }
-          />
-        ) : (
-          <>
-            {error && (
-              <div className={styles.noticeWarning} role="status">
-                <AlertTriangle size={17} aria-hidden="true" />
-                <span>{error}</span>
-                <button type="button" className={styles.noticeAction} onClick={() => setRefreshToken(token => token + 1)}>
-                  Retry
+        </section>
+      ) : (
+        <div className={clsx(styles.eventsSplitGrid, (!showFunctions || !showHalls) && styles.eventsSingleCol)}>
+          {showFunctions && (
+            <section className={clsx(styles.card, styles.eventsCard)} aria-label="Event types">
+              <header className={styles.eventsCardHead}>
+                <h2 className={styles.cardSerifTitleLg}>Event types</h2>
+                <button
+                  type="button"
+                  className={styles.btnGoldOutline}
+                  onClick={() => setModal({ kind: 'function', itemId: 'new' })}
+                >
+                  <Plus size={14} aria-hidden="true" /> Add event
                 </button>
-              </div>
-            )}
-            <div className={styles.tableScroll}>
-              <table className={clsx(styles.table, styles.catalogTable)}>
-                <thead>
-                  <tr>
-                    <th>{config.singular}</th>
-                    <th>Status</th>
-                    <th>Gallery</th>
-                    <th className={styles.thRight}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map(item => {
-                    const name = itemName(kind, item);
-                    const status = itemStatus(kind, item);
-                    const images = itemImages(item);
-                    const activeImages = images.filter(image => imageStatusOf(kind, image).toLowerCase() !== 'inactive').length;
-                    const cover = coverOf(kind, item);
-                    const busy = statusBusyId === item.id;
-                    const isActive = status.toLowerCase() === 'active';
+              </header>
+
+              {functions.length === 0 ? (
+                <div className={styles.eventsEmpty}>
+                  <p>No event types added yet.</p>
+                </div>
+              ) : (
+                <ul className={styles.eventsList}>
+                  {functions.map(fn => {
+                    const isActive = String(fn.functions_status).toLowerCase() === 'active';
+                    const busy = statusBusyKey === 'function-' + fn.id;
+                    const count = itemImages(fn).length;
                     return (
-                      <tr key={item.id}>
-                        <td>
-                          <div className={styles.catalogNameCell}>
-                            <CatalogThumb className={styles.catalogThumb} src={cover} alt={name + ' photo'} />
-                            <span>
-                              <strong>{name}</strong>
-                              <small>ID #{item.id} · {images.length ? activeImages + ' of ' + images.length + ' photos live' : 'No photos yet'}</small>
-                            </span>
-                          </div>
-                        </td>
-                        <td><Badge tone={activeStatusTone(status)}>{isActive ? 'Active' : 'Inactive'}</Badge></td>
-                        <td>
-                          <span className={styles.galleryCount}>
-                            <Images size={15} aria-hidden="true" />
-                            {images.length} {images.length === 1 ? 'photo' : 'photos'}
-                          </span>
-                        </td>
-                        <td>
-                          <div className={styles.rowActions}>
-                            <button
-                              type="button"
-                              className={styles.btnSoftSm}
-                              onClick={() => setModal({ itemId: item.id })}
-                            >
-                              <Pencil size={14} aria-hidden="true" /> Edit
-                            </button>
-                            <button
-                              type="button"
-                              className={clsx(styles.btnGhostSm, isActive ? styles.btnDeactivate : styles.btnActivate)}
-                              onClick={() => void toggleStatus(item)}
-                              disabled={busy || statusBusyId !== null}
-                            >
-                              {busy
-                                ? <Spinner size={14} />
-                                : isActive
-                                  ? <Ban size={14} aria-hidden="true" />
-                                  : <CheckCircle2 size={14} aria-hidden="true" />}
-                              {isActive ? 'Deactivate' : 'Activate'}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
+                      <li key={fn.id} className={styles.eventTypeRow}>
+                        <span className={styles.eventTypeGlyph}>{eventTypeIcon(fn.functions)}</span>
+                        <span className={styles.eventTypeName}>{fn.functions}</span>
+                        <span className={styles.eventTypeMeta}>
+                          <small>Status</small>
+                          <strong>{isActive ? 'Active' : 'Inactive'} · {count} {count === 1 ? 'photo' : 'photos'}</strong>
+                        </span>
+                        <div className={styles.eventRowActions}>
+                          <button
+                            type="button"
+                            className={styles.eventSquareBtn}
+                            onClick={() => void toggleStatus('function', fn)}
+                            disabled={busy || statusBusyKey !== null}
+                            title={isActive ? 'Deactivate event type' : 'Activate event type'}
+                            aria-label={isActive ? `Deactivate ${fn.functions}` : `Activate ${fn.functions}`}
+                          >
+                            {busy ? <Spinner size={14} /> : isActive ? <Ban size={14} /> : <CheckCircle2 size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.eventSquareBtn}
+                            onClick={() => setModal({ kind: 'function', itemId: fn.id })}
+                            title={'Edit ' + fn.functions}
+                            aria-label={'Edit ' + fn.functions}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                        </div>
+                      </li>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-            <Pagination
-              page={pagination.currentPage}
-              lastPage={pagination.lastPage}
-              total={pagination.total}
-              from={pagination.from}
-              to={pagination.to}
-              onChange={nextPage => setPage(nextPage)}
-            />
-          </>
-        )}
-      </section>
+                </ul>
+              )}
+            </section>
+          )}
+
+          {showHalls && (
+            <section className={clsx(styles.card, styles.eventsCard)} aria-label="Venue areas">
+              <header className={styles.eventsCardHead}>
+                <h2 className={styles.cardSerifTitleLg}>Venue areas</h2>
+                <button
+                  type="button"
+                  className={styles.btnGoldOutline}
+                  onClick={() => setModal({ kind: 'hall', itemId: 'new' })}
+                >
+                  <Plus size={14} aria-hidden="true" /> Add area
+                </button>
+              </header>
+
+              {halls.length === 0 ? (
+                <div className={styles.eventsEmpty}>
+                  <p>No venue areas added yet.</p>
+                </div>
+              ) : (
+                <ul className={styles.eventsList}>
+                  {halls.map(hall => {
+                    const isActive = String(hall.hall_status).toLowerCase() === 'active';
+                    const isBooked = bookedHallIds.has(String(hall.id));
+                    const busy = statusBusyKey === 'hall-' + hall.id;
+                    const thumb = crmHallThumb(hall.hall, hallCover(hall, ''));
+                    return (
+                      <li key={hall.id} className={styles.venueAreaRow}>
+                        <span className={styles.hallThumbChipLg}>
+                          <img src={thumb} alt="" className={styles.venueAreaThumb} />
+                        </span>
+                        <span className={styles.venueAreaCopy}>
+                          <strong>{hall.hall}</strong>
+                          <small>{isActive ? 'Active on site' : 'Hidden from site'}</small>
+                        </span>
+                        <span className={clsx(styles.areaStatePill, isBooked ? styles.areaStateBooked : styles.areaStateFree)}>
+                          {isBooked ? 'Booked' : 'Free'}
+                        </span>
+                        <span className={styles.venueAreaDate}>
+                          <CalendarDays size={14} aria-hidden="true" />
+                          <span>{formatDate(selectedDate)}</span>
+                        </span>
+                        <div className={styles.eventRowActions}>
+                          <button
+                            type="button"
+                            className={styles.eventSquareBtn}
+                            onClick={() => void toggleStatus('hall', hall)}
+                            disabled={busy || statusBusyKey !== null}
+                            title={isActive ? 'Deactivate area' : 'Activate area'}
+                            aria-label={isActive ? `Deactivate ${hall.hall}` : `Activate ${hall.hall}`}
+                          >
+                            {busy ? <Spinner size={14} /> : isActive ? <Ban size={14} /> : <CheckCircle2 size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.eventSquareBtn}
+                            onClick={() => setModal({ kind: 'hall', itemId: hall.id })}
+                            title={'Edit ' + hall.hall}
+                            aria-label={'Edit ' + hall.hall}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
+      )}
 
       {modal && (
         <CatalogFormModal
-          kind={kind}
+          kind={modal.kind}
           itemId={modal.itemId}
           onClose={() => setModal(null)}
-          onSaved={handleSaved}
+          onSaved={() => {
+            setModal(null);
+            void load(false);
+          }}
         />
       )}
     </div>

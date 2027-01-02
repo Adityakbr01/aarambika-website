@@ -244,6 +244,48 @@ export function LoadingState({ label = 'Loading…' }: { label?: string }) {
   );
 }
 
+export function AarambikaMonogram({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 56" fill="none" aria-hidden="true" className={className}>
+      <path d="M32 6L12 50h7.5l4.4-10.2h16.2L44.5 50H52L32 6zm-5.4 27.6L32 21.1l5.4 12.5H26.6z" fill="url(#crmGoldA)" />
+      <path d="M22.5 22.8c-2.6-2.2-6.2-1.9-7.4.6-1.1 2.2.8 4.9 3.8 5.2-2.7 1.4-3.7 4.4-2 6.3 1.7 1.8 4.9 1.2 6.5-1.4" fill="url(#crmGoldLeaf)" opacity="0.92" />
+      <circle cx="29.5" cy="24.5" r="2.1" fill="#F8F3E6" />
+      <circle cx="33.2" cy="22.8" r="2.3" fill="#FFFDF8" />
+      <circle cx="34.5" cy="26.5" r="2.2" fill="#F6EBD2" />
+      <circle cx="30.8" cy="28.1" r="2.1" fill="#FFFDF8" />
+      <circle cx="28.1" cy="27.2" r="2.0" fill="#F3E5C5" />
+      <circle cx="31.3" cy="25.8" r="1.4" fill="#D5A644" />
+      <defs>
+        <linearGradient id="crmGoldA" x1="12" y1="6" x2="52" y2="50" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#EBD29B" />
+          <stop offset="0.52" stopColor="#C9A252" />
+          <stop offset="1" stopColor="#9C7830" />
+        </linearGradient>
+        <linearGradient id="crmGoldLeaf" x1="14" y1="21" x2="25" y2="36" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#F0DBA8" />
+          <stop offset="1" stopColor="#B48E40" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+export function LotusFlourish({ className, compact = false }: { className?: string; compact?: boolean }) {
+  return (
+    <div className={clsx(styles.flourish, compact && styles.flourishCompact, className)} aria-hidden="true">
+      <span className={styles.flourishLine} />
+      <svg viewBox="0 0 36 22" fill="none" className={styles.flourishIcon}>
+        <path d="M18 3c-2.6 4.4-2.6 10.6 0 15 2.6-4.4 2.6-10.6 0-15z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+        <path d="M18 18c-3.8-1-7.4-4-8.8-8.8 4.4.4 7.3 3.2 8.8 8.8z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M18 18c3.8-1 7.4-4 8.8-8.8-4.4.4-7.3 3.2-8.8 8.8z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M18 18c-5.4.4-10-.8-13.5-3.8 3.6-1.2 8.2-.4 13.5 3.8z" stroke="currentColor" strokeWidth="1.15" strokeLinejoin="round" />
+        <path d="M18 18c5.4.4 10-.8 13.5-3.8-3.6-1.2-8.2-.4-13.5 3.8z" stroke="currentColor" strokeWidth="1.15" strokeLinejoin="round" />
+      </svg>
+      <span className={styles.flourishLine} />
+    </div>
+  );
+}
+
 export function EmptyState({
   title,
   message,

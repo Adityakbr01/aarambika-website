@@ -3,55 +3,38 @@ import clsx from 'clsx';
 import {
   ArrowUpRight,
   BarChart3,
-  Building2,
+  Bookmark,
   CalendarDays,
-  LayoutDashboard,
+  Home,
+  Layers,
   Loader2,
   LogOut,
   Menu,
+  MessageSquare,
   Plus,
-  Sparkles,
+  Settings,
   X,
 } from 'lucide-react';
-import type { CrmNavigate, CrmRoute } from './crmNav';
-import { crmRouteLabel } from './crmNav';
+import {
+  crmRouteLabel,
+  parseBookingDetailId,
+  type CrmNavigate,
+  type CrmRoute,
+  type CrmStaticRoute,
+} from './crmNav';
 import type { CrmUser } from './crmApi';
-import { initials } from './crmUtils';
+import { formatLongDate, initials, todayISO } from './crmUtils';
+import { AarambikaMonogram } from './crmUi';
 import styles from './Crm.module.css';
 
-function ArchMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 30 34" fill="none" aria-hidden="true" className={className}>
-      <path d="M5 31V15C5 9.477 9.477 5 15 5C20.523 5 25 9.477 25 15V31" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M9.5 31V16.5C9.5 13.462 11.962 11 15 11C18.038 11 20.5 13.462 20.5 16.5V31" stroke="#C9A96E" strokeWidth="1.2" />
-      <path d="M15 2V5M15 17C13.6 20 13.6 23.2 15 26C16.4 23.2 16.4 20 15 17Z" stroke="#C9A96E" strokeWidth="1.2" />
-      <line x1="2" y1="31" x2="28" y2="31" stroke="currentColor" strokeWidth="1.2" />
-    </svg>
-  );
-}
-
-const NAV_GROUPS: Array<{
-  label: string;
-  items: Array<{ to: CrmRoute; label: string; icon: typeof LayoutDashboard }>;
-}> = [
-  {
-    label: 'Workspace',
-    items: [
-      { to: '/crm', label: 'Dashboard', icon: LayoutDashboard },
-      { to: '/crm/bookings', label: 'Bookings', icon: CalendarDays },
-    ],
-  },
-  {
-    label: 'Venue',
-    items: [
-      { to: '/crm/halls', label: 'Halls', icon: Building2 },
-      { to: '/crm/functions', label: 'Functions', icon: Sparkles },
-    ],
-  },
-  {
-    label: 'Insights',
-    items: [{ to: '/crm/reports', label: 'Reports', icon: BarChart3 }],
-  },
+const NAV_ITEMS: Array<{ to: CrmStaticRoute; label: string; icon: typeof Home }> = [
+  { to: '/crm', label: 'Overview', icon: Home },
+  { to: '/crm/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/crm/bookings', label: 'Bookings', icon: Bookmark },
+  { to: '/crm/events-areas', label: 'Events & areas', icon: Layers },
+  { to: '/crm/enquiries', label: 'Enquiries', icon: MessageSquare },
+  { to: '/crm/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/crm/settings', label: 'Settings', icon: Settings },
 ];
 
 type CrmShellProps = {
@@ -66,6 +49,7 @@ type CrmShellProps = {
 export default function CrmShell({ route, navigate, user, onLogout, onNewBooking, children }: CrmShellProps) {
   const [navOpen, setNavOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const isBookingDetail = parseBookingDetailId(route) !== null;
 
   useEffect(() => {
     setNavOpen(false);
@@ -90,13 +74,6 @@ export default function CrmShell({ route, navigate, user, onLogout, onNewBooking
     }
   };
 
-  const todayLabel = new Intl.DateTimeFormat('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date());
-
   return (
     <div className={styles.shell}>
       {navOpen && (
@@ -114,12 +91,14 @@ export default function CrmShell({ route, navigate, user, onLogout, onNewBooking
             type="button"
             className={styles.brandButton}
             onClick={() => navigate('/crm')}
-            aria-label="Aarambika CRM dashboard"
+            aria-label="Aarambika CRM overview"
           >
-            <span className={styles.brandLogo}><ArchMark className={styles.brandLogoMark} /></span>
-            <span className={styles.brandWords}>
+            <span className={styles.brandIconWrap}>
+              <AarambikaMonogram className={styles.brandMonogram} />
+            </span>
+            <span className={styles.brandWordmark}>
               <strong>Aarambika</strong>
-              <small>Venue CRM</small>
+              <small>Venue workspace</small>
             </span>
           </button>
           <button
@@ -128,45 +107,59 @@ export default function CrmShell({ route, navigate, user, onLogout, onNewBooking
             onClick={() => setNavOpen(false)}
             aria-label="Close navigation"
           >
-            <X size={19} />
+            <X size={18} />
           </button>
         </div>
 
-        <nav className={styles.nav} aria-label="Sections">
-          {NAV_GROUPS.map(group => (
-            <div key={group.label} className={styles.navGroup}>
-              <p className={styles.navHeading}>{group.label}</p>
-              <ul className={styles.navList}>
-                {group.items.map(({ to, label, icon: Icon }) => {
-                  const active = route === to;
-                  return (
-                    <li key={to}>
-                      <button
-                        type="button"
-                        className={clsx(styles.navItem, active && styles.navItemActive)}
-                        onClick={() => navigate(to)}
-                        aria-current={active ? 'page' : undefined}
-                      >
-                        <Icon size={18} aria-hidden="true" />
-                        <span>{label}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+        <nav className={styles.nav} aria-label="Primary CRM sections">
+          <p className={styles.navGroupLabel}>Menu</p>
+          <ul className={styles.navList}>
+            {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
+              const active = route === to || (to === '/crm/bookings' && isBookingDetail);
+              return (
+                <li key={to}>
+                  <button
+                    type="button"
+                    className={clsx(styles.navItem, active && styles.navItemActive)}
+                    onClick={() => navigate(to)}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <Icon size={17} strokeWidth={active ? 2 : 1.7} aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
 
-        <div className={styles.sidebarPromo}>
-          <span className={styles.sidebarPromoEyebrow}>Public website</span>
-          <p>See the venue the way your guests do.</p>
-          <a className={styles.sidebarPromoLink} href="/">
-            Open website <ArrowUpRight size={15} aria-hidden="true" />
-          </a>
+        <div className={styles.sidebarArtBox} aria-hidden="true">
+          <img
+            src="/images/crm/sidebar-botanical.webp"
+            alt=""
+            className={styles.sidebarBotanical}
+            loading="eager"
+          />
         </div>
 
-        <p className={styles.sidebarFoot}>Aarambika · Bengaluru</p>
+        <div className={styles.sidebarFooter}>
+          <a className={styles.sidebarWebsiteLink} href="/">
+            <span>Website</span>
+            <ArrowUpRight size={13} aria-hidden="true" />
+          </a>
+          <span className={styles.sidebarFootSep} aria-hidden="true" />
+          <button
+            type="button"
+            className={styles.sidebarLogout}
+            onClick={() => void handleLogout()}
+            disabled={loggingOut}
+          >
+            {loggingOut
+              ? <Loader2 size={14} className={styles.spin} aria-hidden="true" />
+              : <LogOut size={14} aria-hidden="true" />}
+            <span>{loggingOut ? 'Leaving…' : 'Sign out'}</span>
+          </button>
+        </div>
       </aside>
 
       <div className={styles.workspace}>
@@ -179,38 +172,35 @@ export default function CrmShell({ route, navigate, user, onLogout, onNewBooking
               aria-label="Open navigation"
               aria-expanded={navOpen}
             >
-              <Menu size={20} />
+              <Menu size={19} />
             </button>
-            <div>
-              <p className={styles.topbarCrumb}>Workspace <span>/</span> {crmRouteLabel(route)}</p>
-              <p className={styles.topbarDate}>{todayLabel}</p>
+            <div className={styles.topbarMeta}>
+              <span className={styles.topbarCrumb}>
+                <small>Workspace</small>
+                <span aria-hidden="true">/</span>
+                <strong>{crmRouteLabel(route)}</strong>
+              </span>
+              <span className={styles.topbarDatePill}>
+                <CalendarDays size={13} aria-hidden="true" />
+                {formatLongDate(todayISO())}
+              </span>
             </div>
           </div>
 
           <div className={styles.topbarRight}>
             <button type="button" className={styles.topbarNew} onClick={onNewBooking}>
-              <Plus size={16} aria-hidden="true" />
+              <Plus size={15} strokeWidth={2.3} aria-hidden="true" />
               <span>New booking</span>
             </button>
-            <span className={styles.topbarDivider} aria-hidden="true" />
-            <div className={styles.userChip}>
-              <span className={styles.avatar} aria-hidden="true">{initials(user.name)}</span>
-              <span className={styles.userMeta}>
-                <strong>{user.name}</strong>
-                <small>{user.role || user.email || 'Venue team'}</small>
-              </span>
-            </div>
             <button
               type="button"
-              className={styles.iconBtn}
-              onClick={handleLogout}
-              aria-label="Sign out"
-              title="Sign out"
-              disabled={loggingOut}
+              className={styles.profilePill}
+              onClick={() => navigate('/crm/settings')}
+              aria-label={'Account settings for ' + user.name}
+              title={user.name + ' · Settings'}
             >
-              {loggingOut
-                ? <Loader2 size={18} className={styles.spin} aria-hidden="true" />
-                : <LogOut size={18} aria-hidden="true" />}
+              <span className={styles.profileAvatar} aria-hidden="true">{initials(user.name)}</span>
+              <span className={styles.profileName}>{user.name}</span>
             </button>
           </div>
         </header>

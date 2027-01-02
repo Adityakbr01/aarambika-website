@@ -1,46 +1,44 @@
 import { useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  BarChart3,
-  Building2,
   CalendarDays,
+  CheckCircle2,
   Eye,
   EyeOff,
+  Layers,
   Loader2,
   Lock,
+  Mail,
+  MessageSquare,
   User,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { loginCrm, type CrmUser } from './crmApi';
+import { loginCrm, sendPasswordReset, type CrmUser } from './crmApi';
 import { errorMessage } from './crmUtils';
+import { AarambikaMonogram } from './crmUi';
 import styles from './Crm.module.css';
 
-function ArchMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 30 34" fill="none" aria-hidden="true" className={className}>
-      <path d="M5 31V15C5 9.477 9.477 5 15 5C20.523 5 25 9.477 25 15V31" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M9.5 31V16.5C9.5 13.462 11.962 11 15 11C18.038 11 20.5 13.462 20.5 16.5V31" stroke="#C9A96E" strokeWidth="1.2" />
-      <path d="M15 2V5M15 17C13.6 20 13.6 23.2 15 26C16.4 23.2 16.4 20 15 17Z" stroke="#C9A96E" strokeWidth="1.2" />
-      <line x1="2" y1="31" x2="28" y2="31" stroke="currentColor" strokeWidth="1.2" />
-    </svg>
-  );
-}
-
 const HIGHLIGHTS = [
-  { icon: CalendarDays, title: 'Bookings at a glance', text: 'Track enquiries, confirmations and event days in one calm view.' },
-  { icon: Building2, title: 'Halls & functions', text: 'Keep your spaces, offerings and photo galleries up to date.' },
-  { icon: BarChart3, title: 'Reports that help', text: 'Export booking summaries for any date range in a click.' },
+  { icon: CalendarDays, title: 'Live calendar & bookings', text: 'Confirmed events, pending holds and hall schedules in one calm view.' },
+  { icon: Layers, title: 'Events & venue areas', text: 'Manage spaces, occasions and photo galleries effortlessly.' },
+  { icon: MessageSquare, title: 'Enquiries to reservations', text: 'Review website enquiries and convert them into bookings in one click.' },
 ];
 
+const CURRENT_YEAR = new Date().getFullYear();
+
 export default function CrmLogin({ onLoggedIn }: { onLoggedIn: (result: { token: string; user: CrmUser }) => void }) {
+  const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [resetEmail, setResetEmail] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
     if (!username.trim() || !password.trim()) {
@@ -53,7 +51,27 @@ export default function CrmLogin({ onLoggedIn }: { onLoggedIn: (result: { token:
       const result = await loginCrm(username, password);
       onLoggedIn(result);
     } catch (err) {
-      setError(errorMessage(err, 'We could not sign you in. Please try again.'));
+      setError(errorMessage(err, 'We could not sign you in. Please check your credentials and try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    if (!username.trim() || !resetEmail.trim()) {
+      setError('Enter both your username and registered email address.');
+      return;
+    }
+    setError('');
+    setResetMessage('');
+    setBusy(true);
+    try {
+      const message = await sendPasswordReset(username, resetEmail);
+      setResetMessage(message);
+    } catch (err) {
+      setError(errorMessage(err, 'Unable to send password reset instructions right now.'));
     } finally {
       setBusy(false);
     }
@@ -61,31 +79,32 @@ export default function CrmLogin({ onLoggedIn }: { onLoggedIn: (result: { token:
 
   return (
     <div className={styles.loginPage}>
-      <section className={styles.loginVisual} aria-label="About the Aarambika CRM">
-        <div className={styles.loginVisualGlow} aria-hidden="true" />
+      <section className={styles.loginVisual} aria-label="About Aarambika CRM">
         <div className={styles.loginVisualInner}>
           <a className={styles.loginBrand} href="/" aria-label="Aarambika website">
-            <span className={styles.loginLogo}><ArchMark className={styles.loginLogoMark} /></span>
-            <span>
-              <span className={styles.loginBrandName}>Aarambika</span>
-              <span className={styles.loginBrandSub}>Venue CRM</span>
+            <span className={styles.brandIconWrap}>
+              <AarambikaMonogram className={styles.loginMonogram} />
+            </span>
+            <span className={styles.brandWordmark}>
+              <strong>Aarambika</strong>
+              <small>Convention Hall CRM</small>
             </span>
           </a>
 
           <div className={styles.loginVisualCopy}>
             <p className={styles.loginKicker}>Venue operations</p>
             <h1 className={styles.loginHeadline}>
-              Every celebration,<br /><em>beautifully managed.</em>
+              Every celebration,<br /><em>thoughtfully run.</em>
             </h1>
             <p className={styles.loginLead}>
-              One quiet workspace for your halls, functions, bookings and reports — built for the team behind the venue.
+              One clean workspace for halls, event types, bookings, enquiries and reports — built for the Aarambika team.
             </p>
           </div>
 
           <ul className={styles.loginHighlights}>
             {HIGHLIGHTS.map(({ icon: Icon, title, text }) => (
               <li key={title} className={styles.loginHighlight}>
-                <span className={styles.loginHighlightIcon}><Icon size={17} /></span>
+                <span className={styles.loginHighlightIcon}><Icon size={17} strokeWidth={1.8} /></span>
                 <span>
                   <strong>{title}</strong>
                   <small>{text}</small>
@@ -93,6 +112,10 @@ export default function CrmLogin({ onLoggedIn }: { onLoggedIn: (result: { token:
               </li>
             ))}
           </ul>
+
+          <div className={styles.loginShowcaseArt} aria-hidden="true">
+            <img src="/images/crm/venue-overview-iso.webp" alt="" />
+          </div>
 
           <div className={styles.loginVisualFoot}>
             <span>Bengaluru, Karnataka</span>
@@ -103,9 +126,13 @@ export default function CrmLogin({ onLoggedIn }: { onLoggedIn: (result: { token:
 
       <main className={styles.loginPanel}>
         <div className={styles.loginCard}>
-          <p className={styles.loginEyebrow}>CRM workspace</p>
-          <h2 className={styles.loginTitle}>Welcome back</h2>
-          <p className={styles.loginSubtitle}>Sign in with your panel credentials to manage Aarambika.</p>
+          <p className={styles.loginEyebrow}>{mode === 'login' ? 'CRM Workspace' : 'Account Recovery'}</p>
+          <h2 className={styles.loginTitle}>{mode === 'login' ? 'Sign in' : 'Reset password'}</h2>
+          <p className={styles.loginSubtitle}>
+            {mode === 'login'
+              ? 'Use your panel credentials to manage Aarambika Convention Hall.'
+              : 'Enter your username and registered email to receive reset instructions.'}
+          </p>
 
           {error && (
             <div className={styles.loginError} role="alert">
@@ -114,69 +141,146 @@ export default function CrmLogin({ onLoggedIn }: { onLoggedIn: (result: { token:
             </div>
           )}
 
-          <form className={styles.loginForm} onSubmit={handleSubmit} noValidate>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Username</span>
-              <span className={styles.inputWrap}>
-                <User size={17} className={styles.inputIcon} aria-hidden="true" />
-                <input
-                  className={styles.input}
-                  type="text"
-                  name="username"
-                  value={username}
-                  onChange={event => setUsername(event.target.value)}
-                  placeholder="Enter your username"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  disabled={busy}
-                  autoFocus
-                />
-              </span>
-            </label>
+          {resetMessage && mode === 'forgot' && (
+            <div className={styles.loginSuccess} role="status">
+              <CheckCircle2 size={17} aria-hidden="true" />
+              <span>{resetMessage}</span>
+            </div>
+          )}
 
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Password</span>
-              <span className={clsx(styles.inputWrap, styles.inputWrapPassword)}>
-                <Lock size={17} className={styles.inputIcon} aria-hidden="true" />
-                <input
-                  className={styles.input}
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  value={password}
-                  onChange={event => setPassword(event.target.value)}
-                  placeholder="Enter your password"
-                  autoComplete="current-password"
-                  disabled={busy}
-                />
-                <button
-                  type="button"
-                  className={styles.loginPasswordToggle}
-                  onClick={() => setShowPassword(value => !value)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  aria-pressed={showPassword}
-                  tabIndex={-1}
-                >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
-              </span>
-            </label>
+          {mode === 'login' ? (
+            <form className={styles.loginForm} onSubmit={handleLogin} noValidate>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>Username</span>
+                <span className={styles.inputWrap}>
+                  <User size={16} className={styles.inputIcon} aria-hidden="true" />
+                  <input
+                    className={styles.input}
+                    type="text"
+                    name="username"
+                    value={username}
+                    onChange={event => setUsername(event.target.value)}
+                    placeholder="Enter your username"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    disabled={busy}
+                    autoFocus
+                  />
+                </span>
+              </label>
 
-            <button type="submit" className={styles.loginSubmit} disabled={busy}>
-              {busy ? <Loader2 size={18} className={styles.spin} aria-hidden="true" /> : null}
-              <span>{busy ? 'Signing in…' : 'Sign in to workspace'}</span>
-              {!busy && <ArrowRight size={17} aria-hidden="true" />}
-            </button>
-          </form>
+              <label className={styles.field}>
+                <span className={styles.fieldLabelRow}>
+                  <span className={styles.fieldLabel}>Password</span>
+                  <button
+                    type="button"
+                    className={styles.forgotLink}
+                    onClick={() => {
+                      setMode('forgot');
+                      setError('');
+                      setResetMessage('');
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                </span>
+                <span className={clsx(styles.inputWrap, styles.inputWrapPassword)}>
+                  <Lock size={16} className={styles.inputIcon} aria-hidden="true" />
+                  <input
+                    className={styles.input}
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    value={password}
+                    onChange={event => setPassword(event.target.value)}
+                    placeholder="Enter your password"
+                    autoComplete="current-password"
+                    disabled={busy}
+                  />
+                  <button
+                    type="button"
+                    className={styles.loginPasswordToggle}
+                    onClick={() => setShowPassword(value => !value)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    tabIndex={-1}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </span>
+              </label>
+
+              <button type="submit" className={styles.loginSubmit} disabled={busy}>
+                {busy ? <Loader2 size={17} className={styles.spin} aria-hidden="true" /> : null}
+                <span>{busy ? 'Signing in…' : 'Sign in to workspace'}</span>
+                {!busy && <ArrowRight size={16} aria-hidden="true" />}
+              </button>
+            </form>
+          ) : (
+            <form className={styles.loginForm} onSubmit={handleReset} noValidate>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>Username</span>
+                <span className={styles.inputWrap}>
+                  <User size={16} className={styles.inputIcon} aria-hidden="true" />
+                  <input
+                    className={styles.input}
+                    type="text"
+                    name="reset-username"
+                    value={username}
+                    onChange={event => setUsername(event.target.value)}
+                    placeholder="Your panel username"
+                    autoCapitalize="none"
+                    disabled={busy}
+                    autoFocus
+                  />
+                </span>
+              </label>
+
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>Email address</span>
+                <span className={styles.inputWrap}>
+                  <Mail size={16} className={styles.inputIcon} aria-hidden="true" />
+                  <input
+                    className={styles.input}
+                    type="email"
+                    name="reset-email"
+                    value={resetEmail}
+                    onChange={event => setResetEmail(event.target.value)}
+                    placeholder="admin@aarambika.com"
+                    autoComplete="email"
+                    disabled={busy}
+                  />
+                </span>
+              </label>
+
+              <button type="submit" className={styles.loginSubmit} disabled={busy}>
+                {busy ? <Loader2 size={17} className={styles.spin} aria-hidden="true" /> : null}
+                <span>{busy ? 'Sending…' : 'Send reset instructions'}</span>
+                {!busy && <ArrowRight size={16} aria-hidden="true" />}
+              </button>
+
+              <button
+                type="button"
+                className={styles.backToLogin}
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setResetMessage('');
+                }}
+              >
+                <ArrowLeft size={14} aria-hidden="true" /> Back to sign in
+              </button>
+            </form>
+          )}
 
           <p className={styles.loginHelp}>
-            Forgot your credentials? Contact the venue administrator to reset access.
+            Need panel access? Contact your Aarambika venue administrator.
           </p>
         </div>
 
         <p className={styles.loginFooter}>
-          <span>© {new Date().getFullYear()} Aarambika</span>
-          <span className={styles.loginFooterDot} aria-hidden="true">•</span>
+          <span>© {CURRENT_YEAR} Aarambika</span>
+          <span aria-hidden="true">•</span>
           <a href="/">View public website</a>
         </p>
       </main>

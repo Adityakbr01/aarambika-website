@@ -3,33 +3,38 @@ import clsx from 'clsx';
 import {
   AlertTriangle,
   ArrowUpRight,
-  Building2,
   CalendarDays,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   IndianRupee,
+  Layers,
+  MapPin,
   Plus,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react';
+import { hallCover } from '../../lib/api';
 import {
   BOOKING_STATUSES,
-  getDashboardSummary,
   getAllBookings,
   getFunctionsPage,
   getHallsPage,
-  pickNumber,
   type Booking,
   type FunctionItem,
   type Hall,
 } from './crmApi';
 import {
+  addDaysISO,
+  bookingCoversDate,
   bookingStatusTone,
   canonicalBookingStatus,
+  crmHallThumb,
   formatCompactMoney,
-  formatDate,
+  formatLongDate,
   formatMoney,
-  initials,
+  monthKeyOf,
+  timeLabel,
   todayISO,
   type BookingStatusKey,
 } from './crmUtils';
@@ -38,17 +43,11 @@ import type { CrmNavigate } from './crmNav';
 import styles from './Crm.module.css';
 
 const STATUS_COLORS: Record<BookingStatusKey, string> = {
-  Pending: '#d8a13f',
-  Confirmed: '#1f5a44',
-  Cancel: '#c46d58',
-  Finish: '#6f8f83',
+  Confirmed: '#2e6f45',
+  Pending: '#c4963e',
+  Finish: '#6c8577',
+  Cancel: '#bc6045',
 };
-
-type FailedState = { bookings: boolean; halls: boolean; functions: boolean };
-
-function monthKey(value: string): string {
-  return value ? value.slice(0, 7) : '';
-}
 
 function lastSixMonths() {
   const today = todayISO();
@@ -63,33 +62,6 @@ function lastSixMonths() {
   });
 }
 
-function dateTile(value: string): { day: string; month: string } {
-  const date = new Date((value || '') + 'T00:00:00');
-  if (Number.isNaN(date.getTime())) return { day: '—', month: '' };
-  return {
-    day: new Intl.DateTimeFormat('en-IN', { day: '2-digit' }).format(date),
-    month: new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(date),
-  };
-}
-
-function DashboardSkeleton() {
-  return (
-    <div className={styles.dashSkeleton} aria-hidden="true">
-      <div className={styles.skeletonStats}>
-        {Array.from({ length: 4 }, (_, index) => <div key={index} className={clsx(styles.skeleton, styles.skeletonStat)} />)}
-      </div>
-      <div className={styles.dashRowWide}>
-        <div className={clsx(styles.skeleton, styles.skeletonChart)} />
-        <div className={clsx(styles.skeleton, styles.skeletonDonut)} />
-      </div>
-      <div className={styles.dashRowWide}>
-        <div className={clsx(styles.skeleton, styles.skeletonTable)} />
-        <div className={clsx(styles.skeleton, styles.skeletonList)} />
-      </div>
-    </div>
-  );
-}
-
 export default function CrmDashboard({
   navigate,
   onNewBooking,
@@ -97,429 +69,360 @@ export default function CrmDashboard({
   navigate: CrmNavigate;
   onNewBooking: () => void;
 }) {
+  const [selectedDate, setSelectedDate] = useState(() => todayISO());
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [halls, setHalls] = useState<Hall[]>([]);
   const [functions, setFunctions] = useState<FunctionItem[]>([]);
-  const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
-  const [failed, setFailed] = useState<FailedState>({ bookings: false, halls: false, functions: false });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadedOnce, setLoadedOnce] = useState(false);
+  const [error, setError] = useState('');
 
   const load = useCallback(async (initial = false) => {
     if (initial) setLoading(true);
     else setRefreshing(true);
-    const [bookingRes, hallRes, functionRes, summaryRes] = await Promise.allSettled([
+    setError('');
+    const [bRes, hRes, fRes] = await Promise.allSettled([
       getAllBookings(true),
       getHallsPage({ perPage: 100 }),
       getFunctionsPage({ perPage: 100 }),
-      getDashboardSummary(),
     ]);
-    const nextFailed: FailedState = {
-      bookings: bookingRes.status === 'rejected',
-      halls: hallRes.status === 'rejected',
-      functions: functionRes.status === 'rejected',
-    };
-    if (bookingRes.status === 'fulfilled') setBookings(bookingRes.value);
-    if (hallRes.status === 'fulfilled') setHalls(hallRes.value.items);
-    if (functionRes.status === 'fulfilled') setFunctions(functionRes.value.items);
-    setSummary(summaryRes.status === 'fulfilled' ? summaryRes.value : null);
-    setFailed(nextFailed);
+    if (bRes.status === 'fulfilled') setBookings(bRes.value);
+    if (hRes.status === 'fulfilled') setHalls(hRes.value.items);
+    if (fRes.status === 'fulfilled') setFunctions(fRes.value.items);
+    if (bRes.status === 'rejected' && hRes.status === 'rejected' && fRes.status === 'rejected') {
+      setError('We could not reach the live venue data right now.');
+    }
     setLoading(false);
     setRefreshing(false);
-    setLoadedOnce(true);
   }, []);
 
   useEffect(() => {
     void load(true);
   }, [load]);
 
-  const functionMap = useMemo(
-    () => new Map(functions.map(item => [String(item.id), item.functions])),
-    [functions],
-  );
-  const hallMap = useMemo(
-    () => new Map(halls.map(item => [String(item.id), item.hall])),
+  const activeHalls = useMemo(
+    () => halls.filter(h => String(h.hall_status).toLowerCase() === 'active'),
     [halls],
   );
+  const hallMap = useMemo(() => new Map(halls.map(h => [String(h.id), h])), [halls]);
+  const functionMap = useMemo(() => new Map(functions.map(f => [String(f.id), f.functions])), [functions]);
 
   const functionName = useCallback(
-    (id: string) => functionMap.get(String(id)) || (id ? 'Function #' + id : 'Function not set'),
+    (id: string) => functionMap.get(String(id)) || (id ? 'Function #' + id : 'Event'),
     [functionMap],
   );
   const hallNames = useCallback(
-    (ids: string[]) => ids.map(id => hallMap.get(String(id)) || 'Hall #' + id),
+    (ids: string[]) => ids.map(id => hallMap.get(String(id))?.hall || 'Hall #' + id),
     [hallMap],
   );
 
-  const stats = useMemo(() => {
-    const counts: Record<BookingStatusKey, number> = { Pending: 0, Confirmed: 0, Cancel: 0, Finish: 0 };
+  const dayBookings = useMemo(
+    () => bookings.filter(b => canonicalBookingStatus(b.booking_status) !== 'Cancel' && bookingCoversDate(b, selectedDate)),
+    [bookings, selectedDate],
+  );
+
+  const bookedHallIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const b of dayBookings) b.booking_hall_ids.forEach(id => ids.add(String(id)));
+    return ids;
+  }, [dayBookings]);
+
+  const areasInUse = useMemo(
+    () => activeHalls.length ? activeHalls.filter(h => bookedHallIds.has(String(h.id))).length : bookedHallIds.size,
+    [activeHalls, bookedHallIds],
+  );
+  const areasFree = Math.max(0, activeHalls.length - areasInUse);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<BookingStatusKey, number> = { Confirmed: 0, Pending: 0, Finish: 0, Cancel: 0 };
     let value = 0;
-    for (const booking of bookings) {
-      counts[canonicalBookingStatus(booking.booking_status)] += 1;
-      value += Number.isFinite(booking.booking_amount) ? booking.booking_amount : 0;
+    for (const b of bookings) {
+      const key = canonicalBookingStatus(b.booking_status);
+      counts[key] += 1;
+      if (key !== 'Cancel') value += Number.isFinite(b.booking_amount) ? b.booking_amount : 0;
     }
-    return { counts, value };
+    return { counts, value, total: bookings.length };
   }, [bookings]);
 
   const monthly = useMemo(() => {
     const months = lastSixMonths();
-    return months.map(month => {
-      const rows = bookings.filter(booking => monthKey(booking.booking_from_date || booking.created_at) === month.key);
+    return months.map(m => {
+      const rows = bookings.filter(b => monthKeyOf(b.booking_from_date || b.created_at) === m.key && canonicalBookingStatus(b.booking_status) !== 'Cancel');
       return {
-        ...month,
+        ...m,
         count: rows.length,
-        value: rows.reduce((sum, booking) => sum + booking.booking_amount, 0),
-        current: month.key === months[months.length - 1].key,
+        value: rows.reduce((sum, b) => sum + b.booking_amount, 0),
+        current: m.key === months[months.length - 1].key,
       };
     });
   }, [bookings]);
+  const maxMonthCount = Math.max(1, ...monthly.map(m => m.count));
 
-  const recent = useMemo(() => bookings.slice(0, 5), [bookings]);
-  const upcoming = useMemo(() => {
-    const today = todayISO();
-    return bookings
-      .filter(booking => {
-        const status = canonicalBookingStatus(booking.booking_status);
-        return booking.booking_from_date >= today && (status === 'Pending' || status === 'Confirmed');
-      })
-      .sort((a, b) => a.booking_from_date.localeCompare(b.booking_from_date) || a.id - b.id)
-      .slice(0, 4);
-  }, [bookings]);
-
-  const totalBookings = failed.bookings && loadedOnce
-    ? pickNumber(summary, ['total_bookings', 'totalBookings', 'bookings_count', 'bookings']) ?? 0
-    : bookings.length;
-  const totalValue = failed.bookings && loadedOnce
-    ? pickNumber(summary, ['total_booking_amount', 'total_booking_value', 'total_revenue', 'total_amount', 'revenue']) ?? 0
-    : stats.value;
-  const confirmedCount = stats.counts.Confirmed;
-  const pendingCount = stats.counts.Pending;
-  const thisMonthCount = monthly[monthly.length - 1]?.count ?? 0;
-  const confirmedShare = totalBookings ? Math.round((confirmedCount / Math.max(bookings.length, 1)) * 100) : 0;
-
-  const statusTotal = BOOKING_STATUSES.reduce((sum, status) => sum + stats.counts[status], 0);
-  let cursor = 0;
-  const donutStops = BOOKING_STATUSES.flatMap(status => {
-    const count = stats.counts[status];
-    if (!count || !statusTotal) return [];
-    const start = cursor;
-    cursor += (count / statusTotal) * 100;
-    return [STATUS_COLORS[status] + ' ' + start.toFixed(2) + '% ' + cursor.toFixed(2) + '%'];
-  });
-  const donutBackground = donutStops.length ? 'conic-gradient(' + donutStops.join(', ') + ')' : '#e8ece6';
-
-  const maxMonthCount = Math.max(1, ...monthly.map(month => month.count));
-  const activeHalls = halls.filter(hall => String(hall.hall_status).toLowerCase() === 'active').length;
-  const activeFunctions = functions.filter(fn => String(fn.functions_status).toLowerCase() === 'active').length;
-  const failedCount = Number(failed.bookings) + Number(failed.halls) + Number(failed.functions);
-  const allCoreFailed = failed.bookings && failed.halls && failed.functions;
-
-  const statsCards = [
-    {
-      key: 'total',
-      label: 'Total bookings',
-      value: String(totalBookings),
-      hint: thisMonthCount + ' this month',
-      icon: CalendarDays,
-      variant: 'forest' as const,
-    },
-    {
-      key: 'confirmed',
-      label: 'Confirmed bookings',
-      value: String(confirmedCount),
-      hint: totalBookings ? confirmedShare + '% of all bookings' : 'No bookings yet',
-      icon: CheckCircle2,
-      variant: 'light' as const,
-    },
-    {
-      key: 'pending',
-      label: 'Pending follow-ups',
-      value: String(pendingCount),
-      hint: pendingCount ? 'Awaiting confirmation' : 'All caught up',
-      icon: Clock3,
-      variant: 'light' as const,
-    },
-    {
-      key: 'value',
-      label: 'Booking value',
-      value: formatCompactMoney(totalValue),
-      hint: totalValue ? formatMoney(totalValue) + ' total' : 'Across all bookings',
-      icon: IndianRupee,
-      variant: 'light' as const,
-    },
-  ];
+  const today = todayISO();
+  const activeFunctionsCount = functions.filter(f => String(f.functions_status).toLowerCase() === 'active').length;
 
   return (
     <div className={styles.page}>
-      <header className={styles.pageHead}>
+      <header className={styles.pageHeaderRow}>
         <div>
-          <p className={styles.pageEyebrow}>Overview</p>
-          <h1 className={styles.pageTitle}>Dashboard</h1>
-          <p className={styles.pageSubtitle}>
-            A live view of bookings, revenue and upcoming celebrations at Aarambika.
+          <h1 className={styles.pageHeading}>Venue overview</h1>
+          <p className={styles.pageSubheading}>
+            Live space availability, upcoming schedule and booking momentum.
           </p>
         </div>
-        <div className={styles.pageActions}>
+        <div className={styles.pageHeaderControls}>
+          <div className={styles.dateStepper}>
+            <button type="button" onClick={() => setSelectedDate(d => addDaysISO(d, -1))} aria-label="Previous day">
+              <ChevronLeft size={15} />
+            </button>
+            <label className={styles.dateStepperLabel}>
+              <CalendarDays size={14} aria-hidden="true" />
+              <span>{formatLongDate(selectedDate)}</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={e => e.target.value && setSelectedDate(e.target.value)}
+                aria-label="Select overview date"
+              />
+            </label>
+            <button type="button" onClick={() => setSelectedDate(d => addDaysISO(d, 1))} aria-label="Next day">
+              <ChevronRight size={15} />
+            </button>
+          </div>
+          {selectedDate !== today && (
+            <button type="button" className={styles.btnSoftSm} onClick={() => setSelectedDate(today)}>
+              Today
+            </button>
+          )}
           <button
             type="button"
-            className={styles.btnSoft}
+            className={styles.btnSoftSm}
             onClick={() => void load(false)}
             disabled={refreshing || loading}
           >
-            {refreshing ? <Spinner size={16} /> : <RefreshCw size={16} aria-hidden="true" />}
-            {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
-          <button type="button" className={styles.btnPrimary} onClick={onNewBooking}>
-            <Plus size={17} aria-hidden="true" /> New booking
+            {refreshing ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
+            Refresh
           </button>
         </div>
       </header>
 
-      {loading ? <DashboardSkeleton /> : allCoreFailed ? (
-        <div className={clsx(styles.card, styles.dashError)}>
+      {error ? (
+        <section className={styles.card}>
           <EmptyState
             icon={<AlertTriangle size={24} />}
-            title="We couldn't load the dashboard"
-            message="The live booking data could not be reached. Check your connection or sign in again, then retry."
+            title="Could not load venue overview"
+            message={error}
             action={
               <button type="button" className={styles.btnPrimary} onClick={() => void load(true)}>
-                <RefreshCw size={16} aria-hidden="true" /> Try again
+                <RefreshCw size={15} aria-hidden="true" /> Retry
               </button>
             }
           />
-        </div>
+        </section>
       ) : (
         <>
-          {failedCount > 0 && (
-            <div className={styles.noticeWarning} role="status">
-              <AlertTriangle size={17} aria-hidden="true" />
-              <span>
-                Some live data could not be loaded ({[failed.bookings && 'bookings', failed.halls && 'halls', failed.functions && 'functions'].filter(Boolean).join(', ')}).
-                The figures below may be incomplete.
+          {/* Top 4 pastel-tinted metric cards */}
+          <section className={styles.kpiQuad} aria-label="Key venue metrics">
+            <button type="button" className={clsx(styles.kpiTile, styles.kpiMint)} onClick={() => navigate('/crm/calendar')}>
+              <span className={styles.kpiTop}>
+                <small>Events on date</small>
+                <CalendarDays size={16} aria-hidden="true" />
               </span>
-              <button type="button" className={styles.noticeAction} onClick={() => void load(false)} disabled={refreshing}>
-                Retry
-              </button>
-            </div>
-          )}
+              <strong>{loading ? '—' : dayBookings.length}</strong>
+              <span className={styles.kpiMeta}>{selectedDate === today ? 'Scheduled today' : formatLongDate(selectedDate)}</span>
+            </button>
 
-          <section className={styles.statGrid} aria-label="Booking summary">
-            {statsCards.map(card => {
-              const Icon = card.icon;
-              return (
-                <article key={card.key} className={clsx(styles.statCard, card.variant === 'forest' && styles.statCardForest)}>
-                  <div className={styles.statTop}>
-                    <span className={styles.statLabel}>{card.label}</span>
-                    <span className={styles.statIcon}><Icon size={19} aria-hidden="true" /></span>
-                  </div>
-                  <p className={styles.statValue} title={card.key === 'value' ? formatMoney(totalValue) : undefined}>{card.value}</p>
-                  <p className={styles.statHint}>
-                    <span className={styles.statHintMark} aria-hidden="true" />
-                    {card.hint}
-                  </p>
-                </article>
-              );
-            })}
+            <button type="button" className={clsx(styles.kpiTile, styles.kpiAmber)} onClick={() => navigate('/crm/events-areas')}>
+              <span className={styles.kpiTop}>
+                <small>Areas in use</small>
+                <Layers size={16} aria-hidden="true" />
+              </span>
+              <strong>{loading ? '—' : areasInUse}</strong>
+              <span className={styles.kpiMeta}>of {activeHalls.length || 0} active venue areas</span>
+            </button>
+
+            <button type="button" className={clsx(styles.kpiTile, styles.kpiSage)} onClick={() => navigate('/crm/calendar')}>
+              <span className={styles.kpiTop}>
+                <small>Areas free</small>
+                <CheckCircle2 size={16} aria-hidden="true" />
+              </span>
+              <strong>{loading ? '—' : areasFree}</strong>
+              <span className={styles.kpiMeta}>Available for new bookings</span>
+            </button>
+
+            <button type="button" className={clsx(styles.kpiTile, styles.kpiNeutral)} onClick={() => navigate('/crm/reports')}>
+              <span className={styles.kpiTop}>
+                <small>Active booking value</small>
+                <IndianRupee size={16} aria-hidden="true" />
+              </span>
+              <strong title={formatMoney(statusCounts.value)}>{loading ? '—' : formatCompactMoney(statusCounts.value)}</strong>
+              <span className={styles.kpiMeta}>{statusCounts.counts.Confirmed} confirmed · {statusCounts.counts.Pending} pending</span>
+            </button>
           </section>
 
-          <section className={styles.dashRowWide}>
-            <article className={clsx(styles.card, styles.chartCard)}>
-              <header className={styles.cardHead}>
+          {/* Main 2-column Bento row: Transparent estate visual + selected day schedule */}
+          <section className={styles.overviewBento}>
+            <article className={clsx(styles.card, styles.estateCard)}>
+              <header className={styles.cardHeader}>
                 <div>
-                  <p className={styles.cardEyebrow}>Booking momentum</p>
-                  <h2 className={styles.cardTitle}>Last six months</h2>
+                  <h2 className={styles.cardHeading}>Estate availability</h2>
+                  <p className={styles.cardSub}>Live status for {formatLongDate(selectedDate)}</p>
                 </div>
-                <span className={styles.cardPill}>{thisMonthCount} this month</span>
-              </header>
-
-              {bookings.length === 0 ? (
-                <div className={styles.chartEmpty}>
-                  <p>No bookings yet. Once bookings arrive, monthly momentum will appear here.</p>
-                </div>
-              ) : (
-                <>
-                  <div
-                    className={styles.barChart}
-                    role="img"
-                    aria-label={'Bookings per month: ' + monthly.map(month => month.label + ' ' + month.count).join(', ')}
-                  >
-                    {monthly.map(month => {
-                      const height = month.count ? Math.max(10, Math.round((month.count / maxMonthCount) * 100)) : 0;
-                      return (
-                        <div key={month.key} className={styles.barCol}>
-                          <div className={styles.barTrack}>
-                            <span className={clsx(styles.barValue, month.current && styles.barValueActive)}>{month.count}</span>
-                            <div
-                              className={clsx(styles.bar, month.current && styles.barActive)}
-                              style={{ height: height + '%' }}
-                              title={month.label + ': ' + month.count + ' bookings · ' + formatMoney(month.value)}
-                            />
-                          </div>
-                          <span className={clsx(styles.barLabel, month.current && styles.barLabelActive)}>{month.label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <footer className={styles.chartFoot}>
-                    <span><i className={clsx(styles.legendDot, styles.legendDotCurrent)} aria-hidden="true" /> Bookings by event month</span>
-                    <span><strong>{formatMoney(totalValue)}</strong> total booking value</span>
-                  </footer>
-                </>
-              )}
-            </article>
-
-            <article className={clsx(styles.card, styles.donutCard)}>
-              <header className={styles.cardHead}>
-                <div>
-                  <p className={styles.cardEyebrow}>Booking status</p>
-                  <h2 className={styles.cardTitle}>Where things stand</h2>
-                </div>
-              </header>
-
-              <div className={styles.donutLayout}>
-                <div
-                  className={styles.donut}
-                  style={{ background: donutBackground }}
-                  role="img"
-                  aria-label={'Booking statuses: ' + BOOKING_STATUSES.map(status => status + ' ' + stats.counts[status]).join(', ')}
-                >
-                  <div className={styles.donutHole}>
-                    <strong>{statusTotal}</strong>
-                    <span>bookings</span>
-                  </div>
-                </div>
-                <ul className={styles.donutLegend}>
-                  {BOOKING_STATUSES.map(status => {
-                    const count = stats.counts[status];
-                    const share = statusTotal ? Math.round((count / statusTotal) * 100) : 0;
-                    return (
-                      <li key={status}>
-                        <span className={styles.donutLegendLabel}>
-                          <i style={{ background: STATUS_COLORS[status] }} aria-hidden="true" />
-                          {status}
-                        </span>
-                        <span className={styles.donutLegendValue}>{count}<small>{share}%</small></span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            </article>
-          </section>
-
-          <section className={styles.dashRowWide}>
-            <article className={clsx(styles.card, styles.tableCard)}>
-              <header className={styles.cardHead}>
-                <div>
-                  <p className={styles.cardEyebrow}>Latest activity</p>
-                  <h2 className={styles.cardTitle}>Recent bookings</h2>
-                </div>
-                <button type="button" className={styles.textLink} onClick={() => navigate('/crm/bookings')}>
-                  View all <ArrowUpRight size={15} aria-hidden="true" />
+                <button type="button" className={styles.textLink} onClick={() => navigate('/crm/calendar')}>
+                  Full calendar <ArrowUpRight size={14} aria-hidden="true" />
                 </button>
               </header>
 
-              {failed.bookings && recent.length === 0 ? (
-                <div className={styles.dashEmpty}>
-                  <p>Bookings could not be loaded right now.</p>
-                  <button type="button" className={styles.textLink} onClick={() => void load(false)}>Retry</button>
+              {/* Area status badges cleanly arranged OUTSIDE the illustration — zero overlap */}
+              <div className={styles.estateChipBar} role="list" aria-label="Area availability badges">
+                {activeHalls.map(hall => {
+                  const isBooked = bookedHallIds.has(String(hall.id));
+                  const matched = dayBookings.find(b => b.booking_hall_ids.includes(String(hall.id)));
+                  return (
+                    <button
+                      key={hall.id}
+                      type="button"
+                      role="listitem"
+                      className={clsx(styles.estateStatusChip, isBooked ? styles.chipBooked : styles.chipFree)}
+                      onClick={() => matched ? navigate(`/crm/bookings/${matched.id}`) : navigate('/crm/calendar')}
+                    >
+                      <MapPin size={12} aria-hidden="true" />
+                      <span>{hall.hall}</span>
+                      <strong>{isBooked ? 'Booked' : 'Free'}</strong>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className={styles.estateArtFrame}>
+                <img
+                  src="/images/crm/venue-overview-iso.webp"
+                  alt="Isometric view of Aarambika Convention Hall, rooftop garden, dining pavilion and pergola"
+                  className={styles.estateArtImg}
+                />
+              </div>
+            </article>
+
+            <article className={clsx(styles.card, styles.scheduleCard)}>
+              <header className={styles.cardHeader}>
+                <div>
+                  <h2 className={styles.cardHeading}>Day schedule</h2>
+                  <p className={styles.cardSub}>{dayBookings.length} {dayBookings.length === 1 ? 'event' : 'events'} on {formatLongDate(selectedDate)}</p>
                 </div>
-              ) : recent.length === 0 ? (
-                <div className={styles.dashEmpty}>
-                  <span className={styles.dashEmptyIcon}><CalendarDays size={22} /></span>
-                  <p>No bookings yet. Create the first booking to see it here.</p>
-                  <button type="button" className={styles.btnSoft} onClick={onNewBooking}>
-                    <Plus size={16} aria-hidden="true" /> New booking
+                <button type="button" className={styles.textLink} onClick={() => navigate('/crm/bookings')}>
+                  All <ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+              </header>
+
+              {loading ? (
+                <div className={styles.railLoading}><Spinner size={20} /> Loading schedule…</div>
+              ) : dayBookings.length === 0 ? (
+                <div className={styles.scheduleEmpty}>
+                  <CalendarDays size={26} strokeWidth={1.4} aria-hidden="true" />
+                  <p>No active events on this date.</p>
+                  <button type="button" className={styles.btnPrimary} onClick={onNewBooking}>
+                    <Plus size={15} aria-hidden="true" /> Add booking
                   </button>
                 </div>
               ) : (
-                <div className={styles.tableScroll}>
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>Guest</th>
-                        <th>Function</th>
-                        <th>Event date</th>
-                        <th>Amount</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recent.map(booking => (
-                        <tr key={booking.id}>
-                          <td>
-                            <div className={styles.personCell}>
-                              <span className={styles.personAvatar} aria-hidden="true">{initials(booking.booking_full_name)}</span>
-                              <span>
-                                <strong>{booking.booking_full_name || 'Unnamed guest'}</strong>
-                                <small>{booking.booking_mobile_no || 'No mobile number'}</small>
-                              </span>
-                            </div>
-                          </td>
-                          <td>
-                            <span className={styles.cellStrong}>{functionName(booking.booking_function_id)}</span>
-                            <small className={styles.cellSub}>{hallNames(booking.booking_hall_ids).slice(0, 2).join(', ') || 'No halls selected'}</small>
-                          </td>
-                          <td>{formatDate(booking.booking_from_date)}</td>
-                          <td className={styles.cellAmount}>{formatMoney(booking.booking_amount)}</td>
-                          <td><Badge tone={bookingStatusTone(booking.booking_status)}>{canonicalBookingStatus(booking.booking_status)}</Badge></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </article>
-
-            <article className={clsx(styles.card, styles.upcomingCard)}>
-              <header className={styles.cardHead}>
-                <div>
-                  <p className={styles.cardEyebrow}>On the calendar</p>
-                  <h2 className={styles.cardTitle}>Upcoming events</h2>
-                </div>
-                {upcoming.length > 0 && <span className={styles.cardPill}>{upcoming.length}</span>}
-              </header>
-
-              {upcoming.length === 0 ? (
-                <div className={styles.dashEmpty}>
-                  <span className={styles.dashEmptyIcon}><CalendarDays size={22} /></span>
-                  <p>No upcoming confirmed or pending events on the calendar.</p>
-                </div>
-              ) : (
-                <ul className={styles.upcomingList}>
-                  {upcoming.map(booking => {
-                    const tile = dateTile(booking.booking_from_date);
+                <ul className={styles.scheduleList}>
+                  {dayBookings.map(booking => {
+                    const firstHall = booking.booking_hall_ids[0] ? hallMap.get(String(booking.booking_hall_ids[0])) : undefined;
+                    const thumb = crmHallThumb(firstHall?.hall || '', firstHall ? hallCover(firstHall, '') : '');
+                    const status = canonicalBookingStatus(booking.booking_status);
                     return (
-                      <li key={booking.id} className={styles.upcomingItem}>
-                        <span className={styles.dateTile} aria-hidden="true">
-                          <strong>{tile.day}</strong>
-                          <small>{tile.month}</small>
-                        </span>
-                        <span className={styles.upcomingCopy}>
-                          <strong>{booking.booking_full_name || 'Unnamed guest'}</strong>
-                          <small>{functionName(booking.booking_function_id)}</small>
-                          <small>{hallNames(booking.booking_hall_ids).slice(0, 2).join(', ') || 'Venue to be confirmed'}</small>
-                        </span>
-                        <Badge tone={bookingStatusTone(booking.booking_status)} dot={false}>
-                          {canonicalBookingStatus(booking.booking_status)}
-                        </Badge>
+                      <li key={booking.id}>
+                        <button
+                          type="button"
+                          className={styles.scheduleRow}
+                          onClick={() => navigate(`/crm/bookings/${booking.id}`)}
+                        >
+                          <span className={styles.scheduleThumbWrap}>
+                            <img src={thumb} alt="" className={styles.scheduleThumb} />
+                          </span>
+                          <span className={styles.scheduleBody}>
+                            <span className={styles.scheduleTitleLine}>
+                              <strong>{booking.booking_full_name || 'Guest'}</strong>
+                              <Badge tone={bookingStatusTone(status)} dot={false}>{status}</Badge>
+                            </span>
+                            <span className={styles.scheduleMeta}>{functionName(booking.booking_function_id)} · {hallNames(booking.booking_hall_ids).join(', ') || 'Venue TBC'}</span>
+                            {booking.times.length > 0 && (
+                              <small className={styles.scheduleTime}>
+                                <Clock3 size={11} aria-hidden="true" />
+                                {booking.times.map(t => timeLabel(t.booking_from_time) + '–' + timeLabel(t.booking_to_time)).join(', ')}
+                              </small>
+                            )}
+                          </span>
+                        </button>
                       </li>
                     );
                   })}
                 </ul>
               )}
+            </article>
+          </section>
 
-              <footer className={styles.venuePulse}>
+          {/* Bottom Bento Row: 6-month momentum chart + status breakdown */}
+          <section className={styles.overviewBottomBento}>
+            <article className={styles.card}>
+              <header className={styles.cardHeader}>
                 <div>
-                  <span className={styles.venuePulseIcon}><Building2 size={16} aria-hidden="true" /></span>
-                  <span><strong>{failed.halls ? '—' : activeHalls}</strong><small>Active halls</small></span>
+                  <h2 className={styles.cardHeading}>Booking momentum</h2>
+                  <p className={styles.cardSub}>Active bookings over the last 6 months</p>
                 </div>
+                <span className={styles.softPill}>{monthly[monthly.length - 1]?.count ?? 0} this month</span>
+              </header>
+              <div
+                className={styles.barChart}
+                role="img"
+                aria-label={'Bookings per month: ' + monthly.map(m => `${m.label} ${m.count}`).join(', ')}
+              >
+                {monthly.map(m => {
+                  const pct = m.count ? Math.max(12, Math.round((m.count / maxMonthCount) * 100)) : 4;
+                  return (
+                    <div key={m.key} className={styles.barCol}>
+                      <div className={styles.barTrack}>
+                        <span className={clsx(styles.barValue, m.current && styles.barValueActive)}>{m.count}</span>
+                        <div
+                          className={clsx(styles.bar, m.current && styles.barActive, m.count === 0 && styles.barZero)}
+                          style={{ height: pct + '%' }}
+                          title={`${m.label}: ${m.count} bookings (${formatMoney(m.value)})`}
+                        />
+                      </div>
+                      <span className={clsx(styles.barLabel, m.current && styles.barLabelActive)}>{m.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </article>
+
+            <article className={styles.card}>
+              <header className={styles.cardHeader}>
                 <div>
-                  <span className={styles.venuePulseIcon}><Sparkles size={16} aria-hidden="true" /></span>
-                  <span><strong>{failed.functions ? '—' : activeFunctions}</strong><small>Active functions</small></span>
+                  <h2 className={styles.cardHeading}>Status mix</h2>
+                  <p className={styles.cardSub}>{statusCounts.total} total bookings · {activeFunctionsCount} active events</p>
                 </div>
-              </footer>
+                <button type="button" className={styles.textLink} onClick={() => navigate('/crm/reports')}>
+                  Reports <ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+              </header>
+              <ul className={styles.progressList}>
+                {BOOKING_STATUSES.map(status => {
+                  const count = statusCounts.counts[status];
+                  const pct = statusCounts.total ? Math.round((count / statusCounts.total) * 100) : 0;
+                  return (
+                    <li key={status}>
+                      <div className={styles.progressLabelRow}>
+                        <span><i style={{ background: STATUS_COLORS[status] }} aria-hidden="true" />{status}</span>
+                        <strong>{count} <small>({pct}%)</small></strong>
+                      </div>
+                      <div className={styles.progressTrack}>
+                        <div style={{ width: pct + '%', background: STATUS_COLORS[status] }} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </article>
           </section>
         </>

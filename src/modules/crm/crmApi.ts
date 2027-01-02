@@ -385,6 +385,7 @@ export type Booking = {
   booking_status: string;
   times: BookingTime[];
   created_at: string;
+  updated_at: string;
   raw: Record<string, unknown>;
 };
 
@@ -422,7 +423,7 @@ function parseIdList(value: unknown): string[] {
       const record = asRecord(item);
       if (!record) return;
       const pivot = asRecord(record.pivot);
-      const id = record.hall_id ?? record.function_id ?? record.booking_hall_id ?? record.id ?? pivot?.hall_id ?? pivot?.hall_id;
+      const id = record.hall_id ?? record.booking_hall_id ?? record.id ?? pivot?.hall_id;
       if (id !== undefined && id !== null) out.push(String(id));
       return;
     }
@@ -484,6 +485,7 @@ export function normalizeBooking(value: unknown): Booking | null {
     booking_status: String(record.booking_status ?? record.status ?? 'Pending').trim() || 'Pending',
     times: normalizeTimes(record.times ?? record.booking_times ?? record.booking_time),
     created_at: typeof record.created_at === 'string' ? record.created_at : '',
+    updated_at: typeof record.updated_at === 'string' ? record.updated_at : '',
     raw: record,
   };
 }
@@ -630,16 +632,298 @@ export type BookingReportParams = {
 };
 
 export async function getBookingReport(params: BookingReportParams): Promise<unknown> {
+  const body: Record<string, unknown> = {
+    from_date: params.from_date,
+    to_date: params.to_date,
+    ...(params.booking_status ? { booking_status: params.booking_status } : {}),
+  };
   try {
-    return await crmRequest('/getBookingReport', { method: 'POST', body: { ...params } });
+    return await crmRequest('/getBookingReport', { method: 'POST', body });
   } catch (error) {
     if (!isCompatibilityError(error)) throw error;
     const form = new FormData();
     form.append('from_date', params.from_date);
     form.append('to_date', params.to_date);
-    form.append('booking_status', params.booking_status);
+    if (params.booking_status) form.append('booking_status', params.booking_status);
     return crmRequest('/getBookingReport', { method: 'POST', body: form });
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Panel status, profile, password & company (VV Studio CRM API)               */
+/* -------------------------------------------------------------------------- */
+
+export async function checkPanelStatus(): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await apiRequest<unknown>('/panel-check-status');
+    captureImageUrls(res);
+    return asRecord(res);
+  } catch {
+    return null;
+  }
+}
+
+export async function sendPasswordReset(username: string, email: string): Promise<string> {
+  const form = new FormData();
+  form.append('username', username.trim());
+  form.append('email', email.trim());
+  const res = await apiRequest<unknown>('/panel-send-password', { method: 'POST', body: form });
+  const failure = envelopeError(res);
+  if (failure) throw failure;
+  const root = asRecord(res);
+  return typeof root?.message === 'string' && root.message.trim()
+    ? root.message
+    : 'Password reset instructions have been sent.';
+}
+
+export type CrmProfile = {
+  username?: string;
+  name?: string;
+  mobile: string;
+  email: string;
+  role?: string;
+};
+
+export async function fetchProfile(): Promise<CrmProfile> {
+  const res = await crmRequest<unknown>('/panel-fetch-profile');
+  const root = asRecord(res);
+  const data = asRecord(root?.data) || asRecord(root?.user) || asRecord(root?.profile) || root || {};
+  const str = (...vals: unknown[]) => {
+    for (const v of vals) if (typeof v === 'string' && v.trim()) return v.trim();
+    return '';
+  };
+  return {
+    username: str(data.username, data.user_name) || undefined,
+    name: str(data.name, data.full_name, data.username) || undefined,
+    mobile: str(data.mobile, data.mobile_no, data.phone),
+    email: str(data.email, data.email_id),
+    role: str(data.role, data.role_name, data.user_type) || undefined,
+  };
+}
+
+export async function updateProfile(payload: { mobile: string; email: string }): Promise<unknown> {
+  const form = new FormData();
+  form.append('mobile', payload.mobile.trim());
+  form.append('email', payload.email.trim());
+  form.append('_method', 'PUT');
+  try {
+    return await crmRequest('/panel-update-profile', { method: 'POST', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/panel-update-profile', {
+      method: 'PUT',
+      body: { mobile: payload.mobile.trim(), email: payload.email.trim() },
+    });
+  }
+}
+
+export async function changePassword(payload: {
+  username: string;
+  old_password: string;
+  new_password: string;
+}): Promise<unknown> {
+  const form = new FormData();
+  form.append('username', payload.username.trim());
+  form.append('old_password', payload.old_password.trim());
+  form.append('new_password', payload.new_password.trim());
+  return crmRequest('/panel-change-password', { method: 'POST', body: form });
+}
+
+export type CompanySettings = {
+  company_name: string;
+  company_short: string;
+  company_email: string;
+  company_mobile_no: string;
+  company_landline_no: string;
+  company_address: string;
+  company_place: string;
+  company_logo: string;
+  raw: Record<string, unknown>;
+};
+
+function normalizeCompany(record: Record<string, unknown> | null): CompanySettings {
+  const s = (v: unknown) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v).trim());
+  return {
+    company_name: s(record?.company_name),
+    company_short: s(record?.company_short),
+    company_email: s(record?.company_email),
+    company_mobile_no: s(record?.company_mobile_no),
+    company_landline_no: s(record?.company_landline_no),
+    company_address: s(record?.company_address),
+    company_place: s(record?.company_place),
+    company_logo: s(record?.company_logo),
+    raw: record || {},
+  };
+}
+
+export async function getCompanySettings(): Promise<CompanySettings> {
+  try {
+    const res = await crmRequest<unknown>('/company');
+    captureImageUrls(res);
+    const root = asRecord(res);
+    const record = asRecord(root?.company_details)
+      || asRecord(root?.company_detils)
+      || asRecord(root?.data)
+      || (root && 'company_name' in root ? root : null);
+    if (record) return normalizeCompany(record);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+  }
+  const status = await checkPanelStatus();
+  const record = asRecord(status?.company_detils)
+    || asRecord(status?.company_details)
+    || asRecord(status?.data)
+    || null;
+  return normalizeCompany(record);
+}
+
+export async function updateCompanySettings(
+  fields: Omit<CompanySettings, 'raw' | 'company_logo'>,
+  logoFile?: File | null,
+): Promise<unknown> {
+  const form = new FormData();
+  form.append('company_name', fields.company_name.trim());
+  form.append('company_short', fields.company_short.trim());
+  form.append('company_email', fields.company_email.trim());
+  form.append('company_mobile_no', fields.company_mobile_no.trim());
+  form.append('company_landline_no', fields.company_landline_no.trim());
+  form.append('company_address', fields.company_address.trim());
+  form.append('company_place', fields.company_place.trim());
+  if (logoFile) form.append('company_logo', logoFile, logoFile.name);
+  form.append('_method', 'PUT');
+  try {
+    return await crmRequest('/company', { method: 'POST', body: form });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    try {
+      return await crmRequest('/panel-update-company', { method: 'POST', body: form });
+    } catch (second) {
+      if (!isCompatibilityError(second) && !(second instanceof ApiError && second.status === 404)) throw second;
+      return crmRequest('/company', { method: 'PUT', body: { ...fields } });
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Enquiries (VV Studio CRM API)                                               */
+/* -------------------------------------------------------------------------- */
+
+export const ENQUIRY_STATUSES = ['Pending', 'Processing', 'Completed', 'Cancel'] as const;
+export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number];
+
+export type Enquiry = {
+  id: number;
+  name: string;
+  mobile: string;
+  email: string;
+  service: string;
+  message: string;
+  status: string;
+  from: string;
+  created_at: string;
+  raw: Record<string, unknown>;
+};
+
+export function normalizeEnquiry(value: unknown): Enquiry | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const pick = (...keys: string[]) => {
+    for (const key of keys) {
+      const v = record[key];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+      if (typeof v === 'number') return String(v);
+    }
+    return '';
+  };
+  const id = Number(record.id);
+  return {
+    id: Number.isFinite(id) ? id : 0,
+    name: pick('enquiryFullName', 'enquiry_full_name', 'full_name', 'name') || 'Unnamed visitor',
+    mobile: pick('enquiryMobile', 'enquiry_mobile', 'mobile_no', 'mobile', 'phone'),
+    email: pick('enquiryEmail', 'enquiry_email', 'email_id', 'email'),
+    service: pick('enquiryService', 'enquiry_service', 'service', 'subject'),
+    message: pick('enquiryMessage', 'enquiry_message', 'message'),
+    status: pick('enquiryStatus', 'enquiry_status', 'status') || 'Pending',
+    from: pick('enquiryFrom', 'enquiry_from', 'source') || 'website',
+    created_at: pick('created_at', 'enquiry_date', 'date'),
+    raw: record,
+  };
+}
+
+export async function getEnquiriesPage(params: {
+  page?: number;
+  search?: string;
+  status?: string;
+  perPage?: number;
+} = {}): Promise<{ items: Enquiry[]; pagination: PaginationMeta }> {
+  const { page = 1, search = '', status = '', perPage = 25 } = params;
+  const query = queryString({
+    page,
+    per_page: perPage,
+    search: search.trim() || undefined,
+    status: status || undefined,
+  });
+  const res = await crmRequest<unknown>('/enquiry' + query);
+  const raw = extractList<unknown>(res, ['enquiries', 'enquiry']);
+  const items = raw.map(normalizeEnquiry).filter((item): item is Enquiry => item !== null);
+  return { items, pagination: extractPagination(res, items.length) };
+}
+
+export async function getAllEnquiries(): Promise<Enquiry[]> {
+  const first = await getEnquiriesPage({ page: 1, perPage: 100 });
+  const byId = new Map<string, Enquiry>();
+  first.items.forEach(item => byId.set(String(item.id), item));
+  const lastPage = Math.min(first.pagination.lastPage, 10);
+  if (lastPage > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: lastPage - 1 }, (_, i) => getEnquiriesPage({ page: i + 2, perPage: 100 })),
+    );
+    rest.forEach(page => page.items.forEach(item => byId.set(String(item.id), item)));
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const da = a.created_at || '';
+    const db = b.created_at || '';
+    return db.localeCompare(da) || b.id - a.id;
+  });
+}
+
+export async function getEnquiry(id: number | string): Promise<Enquiry> {
+  const res = await crmRequest<unknown>('/enquiry/' + id);
+  const record = extractRecord<Record<string, unknown>>(res, ['enquiry']);
+  const enquiry = normalizeEnquiry(record);
+  if (!enquiry) throw new ApiError('That enquiry could not be found.', 404);
+  return enquiry;
+}
+
+export async function updateEnquiryStatus(id: number | string, status: string): Promise<unknown> {
+  const form = new FormData();
+  form.append('enquiryStatus', status.trim());
+  form.append('_method', 'PUT');
+  try {
+    return await crmRequest('/enquiry/' + id, { method: 'POST', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/enquiry/' + id, { method: 'PUT', body: { enquiryStatus: status.trim() } });
+  }
+}
+
+export async function deleteEnquiry(id: number | string): Promise<unknown> {
+  return crmRequest('/enquiry/' + id, { method: 'DELETE' });
+}
+
+export async function getEnquiryReport(params: {
+  start_date?: string;
+  end_date?: string;
+  status?: string;
+  search?: string;
+} = {}): Promise<unknown> {
+  const query = queryString({
+    start_date: params.start_date || undefined,
+    end_date: params.end_date || undefined,
+    status: params.status || undefined,
+    search: params.search || undefined,
+  });
+  return crmRequest('/getEnquiryReport' + query);
 }
 
 /* -------------------------------------------------------------------------- */
