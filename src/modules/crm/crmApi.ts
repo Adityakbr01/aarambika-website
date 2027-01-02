@@ -754,7 +754,18 @@ function normalizeCompany(record: Record<string, unknown> | null): CompanySettin
 }
 
 export async function getCompanySettings(): Promise<CompanySettings> {
-  // Aarambika live API serves company_detils from GET /panel-check-status (GET /company returns 404).
+  try {
+    const res = await crmRequest<unknown>('/getCompany');
+    captureImageUrls(res);
+    const root = asRecord(res);
+    const record = asRecord(root?.data)
+      || asRecord(root?.company_details)
+      || asRecord(root?.company_detils)
+      || (root && 'company_name' in root ? root : null);
+    if (record) return normalizeCompany(record);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+  }
   const status = await checkPanelStatus();
   const record = asRecord(status?.company_detils)
     || asRecord(status?.company_details)
