@@ -83,8 +83,8 @@ export default function CrmSettings({
     fetchProfile()
       .then(profile => {
         if (!active) return;
-        setProfileUsername(profile.username || user.username || '');
-        setPwUsername(prev => prev || profile.username || user.username || '');
+        setProfileUsername(profile.username || user.username || profile.mobile || '');
+        setPwUsername(prev => prev || profile.username || user.username || profile.mobile || '');
         setProfileEmail(profile.email || user.email || '');
         setProfileMobile(profile.mobile || '');
       })
@@ -205,6 +205,10 @@ export default function CrmSettings({
                 </div>
               )}
 
+              <div className={tw.noticeInfo} role="status">
+                <span>Venue details are currently read-only until a company update endpoint is enabled on the backend.</span>
+              </div>
+
               <div className="flex items-center gap-4 border-b border-crm-line pb-4">
                 <div className="grid h-[70px] w-[70px] flex-none place-items-center overflow-hidden rounded-xl border border-crm-line-strong bg-crm-bg text-crm-gold-ink">
                   {logoPreview ? <img src={logoPreview} alt="Venue logo" className="h-full w-full object-contain" /> : <Building2 size={24} aria-hidden="true" />}
@@ -251,9 +255,9 @@ export default function CrmSettings({
               </div>
 
               <div className="flex justify-end border-t border-crm-line pt-3">
-                <button type="submit" className={tw.btnPrimary} disabled={companySaving}>
-                  {companySaving ? <Spinner size={15} /> : <Save size={15} aria-hidden="true" />}
-                  {companySaving ? 'Saving…' : 'Save venue details'}
+                <button type="submit" className={tw.btnPrimary} disabled={true} title="Backend company update route not yet available">
+                  <Save size={15} aria-hidden="true" />
+                  Save venue details
                 </button>
               </div>
             </form>

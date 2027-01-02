@@ -388,9 +388,14 @@ function BlogFormModal({
     event.preventDefault();
     if (saving) return;
     const plainBody = body.replace(/<[^>]*>/g, '').trim();
-    if (!title.trim() || !slug.trim() || !plainBody) {
+    if (!title.trim() || !slug.trim() || !shortDesc.trim() || !plainBody) {
       setTab('general');
-      setError('Article title, URL slug and body content are required.');
+      setError('Article title, URL slug, short summary and body content are required.');
+      return;
+    }
+    if (!isEdit && !imageFile) {
+      setTab('media');
+      setError('Upload a banner image before publishing this article.');
       return;
     }
     setError('');
@@ -480,7 +485,7 @@ function BlogFormModal({
                 </div>
 
                 <label className={clsx(tw.field, tw.fieldFull)}>
-                  <span className={tw.fieldLabel}>Short summary / excerpt</span>
+                  <span className={tw.fieldLabel}>Short summary / excerpt <em className="not-italic text-crm-terracotta">*</em></span>
                   <textarea className={tw.textarea} rows={2} value={shortDesc} onChange={e => setShortDesc(e.target.value)} placeholder="Displayed on blog cards and meta description" />
                 </label>
 

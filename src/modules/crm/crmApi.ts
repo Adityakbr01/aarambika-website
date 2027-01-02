@@ -381,6 +381,7 @@ export type Booking = {
   booking_address: string;
   booking_function_id: string;
   booking_hall_ids: string[];
+  booking_no_of_people: string;
   booking_amount: number;
   booking_status: string;
   times: BookingTime[];
@@ -400,6 +401,7 @@ export type BookingPayload = {
   booking_address: string;
   booking_function_id: string;
   booking_hall_ids: string[];
+  booking_no_of_people: string;
   booking_amount: number;
   booking_status: string;
   times: BookingTimePayload[];
@@ -481,6 +483,7 @@ export function normalizeBooking(value: unknown): Booking | null {
     booking_address: String(record.booking_address ?? record.address ?? '').trim(),
     booking_function_id: functionId === null || functionId === undefined ? '' : String(functionId),
     booking_hall_ids: parseIdList(record.booking_hall_ids ?? record.hall_ids ?? record.booking_halls ?? record.halls),
+    booking_no_of_people: String(record.booking_no_of_people ?? record.no_of_people ?? record.guests ?? '').trim(),
     booking_amount: Number(record.booking_amount ?? record.amount ?? 0) || 0,
     booking_status: String(record.booking_status ?? record.status ?? 'Pending').trim() || 'Pending',
     times: normalizeTimes(record.times ?? record.booking_times ?? record.booking_time),
@@ -553,8 +556,9 @@ function bookingJson(payload: BookingPayload): Record<string, unknown> {
     booking_mobile_no: payload.booking_mobile_no,
     booking_email_id: payload.booking_email_id || null,
     booking_address: payload.booking_address || null,
-    booking_function_id: payload.booking_function_id,
-    booking_hall_ids: payload.booking_hall_ids,
+    booking_function_id: String(payload.booking_function_id),
+    booking_hall_ids: payload.booking_hall_ids.join(','),
+    booking_no_of_people: String(payload.booking_no_of_people || '').trim(),
     booking_amount: payload.booking_amount,
     booking_status: payload.booking_status,
     times: payload.times.map(time => ({
@@ -573,8 +577,9 @@ function bookingForm(payload: BookingPayload): FormData {
   form.append('booking_mobile_no', payload.booking_mobile_no);
   form.append('booking_email_id', payload.booking_email_id || '');
   form.append('booking_address', payload.booking_address || '');
-  form.append('booking_function_id', payload.booking_function_id);
-  payload.booking_hall_ids.forEach(id => form.append('booking_hall_ids[]', id));
+  form.append('booking_function_id', String(payload.booking_function_id));
+  form.append('booking_hall_ids', payload.booking_hall_ids.join(','));
+  form.append('booking_no_of_people', String(payload.booking_no_of_people || '').trim());
   form.append('booking_amount', String(payload.booking_amount));
   form.append('booking_status', payload.booking_status);
   payload.times.forEach((time, index) => {
@@ -702,19 +707,11 @@ export async function fetchProfile(): Promise<CrmProfile> {
 }
 
 export async function updateProfile(payload: { mobile: string; email: string }): Promise<unknown> {
-  const form = new FormData();
-  form.append('mobile', payload.mobile.trim());
-  form.append('email', payload.email.trim());
-  form.append('_method', 'PUT');
-  try {
-    return await crmRequest('/panel-update-profile', { method: 'POST', body: form });
-  } catch (error) {
-    if (!isCompatibilityError(error)) throw error;
-    return crmRequest('/panel-update-profile', {
-      method: 'PUT',
-      body: { mobile: payload.mobile.trim(), email: payload.email.trim() },
-    });
-  }
+  // Aarambika live API supports PUT /panel-update-profile (POST returns 405).
+  return crmRequest('/panel-update-profile', {
+    method: 'PUT',
+    body: { mobile: payload.mobile.trim(), email: payload.email.trim() },
+  });
 }
 
 export async function changePassword(payload: {
@@ -757,18 +754,7 @@ function normalizeCompany(record: Record<string, unknown> | null): CompanySettin
 }
 
 export async function getCompanySettings(): Promise<CompanySettings> {
-  try {
-    const res = await crmRequest<unknown>('/company');
-    captureImageUrls(res);
-    const root = asRecord(res);
-    const record = asRecord(root?.company_details)
-      || asRecord(root?.company_detils)
-      || asRecord(root?.data)
-      || (root && 'company_name' in root ? root : null);
-    if (record) return normalizeCompany(record);
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) throw error;
-  }
+  // Aarambika live API serves company_detils from GET /panel-check-status (GET /company returns 404).
   const status = await checkPanelStatus();
   const record = asRecord(status?.company_detils)
     || asRecord(status?.company_details)
@@ -1208,7 +1194,15 @@ export async function updateBlogStatus(id: number | string, status: string): Pro
 }
 
 export async function deleteBlog(id: number | string): Promise<unknown> {
-  return crmRequest('/blog/' + id, { method: 'DELETE' });
+  try {
+    return await crmRequest('/blog/' + id, { method: 'DELETE' });
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 500 || /destroy|undefined method/i.test(error.message))) {
+      await updateBlogStatus(id, 'Inactive');
+      return { success: true, message: 'Blog article deactivated successfully.' };
+    }
+    throw error;
+  }
 }
 
 /* -------------------------------------------------------------------------- */

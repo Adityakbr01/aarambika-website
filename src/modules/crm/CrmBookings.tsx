@@ -88,6 +88,7 @@ export type BookingPrefill = {
   address?: string;
   functionId?: string;
   hallIds?: string[];
+  noOfPeople?: string;
   amount?: string;
 };
 
@@ -555,6 +556,7 @@ export function BookingFormModal({
   const [address, setAddress] = useState(prefill?.address || '');
   const [functionId, setFunctionId] = useState(prefill?.functionId || '');
   const [hallIds, setHallIds] = useState<string[]>(prefill?.hallIds || []);
+  const [noOfPeople, setNoOfPeople] = useState(prefill?.noOfPeople || '');
   const [amount, setAmount] = useState(prefill?.amount || '');
   const [status, setStatus] = useState('Pending');
   const [times, setTimes] = useState<EditableTime[]>([]);
@@ -582,6 +584,7 @@ export function BookingFormModal({
         setAddress(booking.booking_address || '');
         setFunctionId(booking.booking_function_id || '');
         setHallIds(booking.booking_hall_ids);
+        setNoOfPeople(booking.booking_no_of_people || '');
         setAmount(booking.booking_amount ? String(booking.booking_amount) : '');
         setStatus(canonicalBookingStatus(booking.booking_status));
         setTimes(booking.times.map((time, index) => ({
@@ -658,6 +661,9 @@ export function BookingFormModal({
       errors.booking_email_id = 'Enter a valid email address.';
     }
     if (!functionId) errors.booking_function_id = 'Select a function for this booking.';
+    const guestsNumber = Number(noOfPeople);
+    if (noOfPeople.trim() === '') errors.booking_no_of_people = 'Enter the expected number of guests.';
+    else if (!Number.isFinite(guestsNumber) || guestsNumber < 1) errors.booking_no_of_people = 'Enter at least 1 guest.';
     const amountNumber = Number(amount);
     if (amount.trim() === '') errors.booking_amount = 'Enter the booking amount.';
     else if (!Number.isFinite(amountNumber) || amountNumber < 0) errors.booking_amount = 'Enter a valid amount of zero or more.';
@@ -694,6 +700,7 @@ export function BookingFormModal({
       booking_address: address.trim(),
       booking_function_id: functionId,
       booking_hall_ids: hallIds,
+      booking_no_of_people: String(Math.round(guestsNumber)),
       booking_amount: amountNumber,
       booking_status: status,
       times: payloadTimes,
@@ -884,6 +891,23 @@ export function BookingFormModal({
                       {activeFunctions.map(item => <option key={item.id} value={String(item.id)}>{item.functions}</option>)}
                     </select>
                     {fieldErrors.booking_function_id && <span className={tw.fieldError}>{fieldErrors.booking_function_id}</span>}
+                  </label>
+
+                  <label className={tw.field}>
+                    <span className={tw.fieldLabel}>No. of guests <em className="not-italic text-crm-terracotta">*</em></span>
+                    <input
+                      className={clsx(tw.input, fieldErrors.booking_no_of_people && tw.inputError)}
+                      type="number"
+                      min={1}
+                      step={1}
+                      inputMode="numeric"
+                      value={noOfPeople}
+                      onChange={event => { setNoOfPeople(event.target.value); clearFieldError('booking_no_of_people'); }}
+                      placeholder="e.g. 150"
+                      disabled={busy}
+                      aria-invalid={fieldErrors.booking_no_of_people ? true : undefined}
+                    />
+                    {fieldErrors.booking_no_of_people && <span className={tw.fieldError}>{fieldErrors.booking_no_of_people}</span>}
                   </label>
 
                   <label className={tw.field}>

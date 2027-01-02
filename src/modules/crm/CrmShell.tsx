@@ -107,7 +107,7 @@ export default function CrmShell({ route, navigate, user, onLogout, onNewBooking
 
       <aside
         className={clsx(
-          'fixed top-0 left-0 z-40 flex h-dvh w-[236px] max-w-[84vw] flex-none flex-col overflow-hidden bg-crm-sidebar px-3 pt-3.5 pb-3 text-[#f3f0e9] transition-transform duration-200 lg:sticky lg:max-w-none lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex w-[236px] max-w-[84vw] flex-none flex-col overflow-hidden bg-crm-sidebar px-3 pt-3.5 pb-3 text-[#f3f0e9] transition-transform duration-200 lg:max-w-none lg:translate-x-0',
           navOpen ? 'translate-x-0 shadow-[24px_0_56px_rgba(11,38,25,0.35)]' : '-translate-x-[105%]',
         )}
         aria-label="CRM navigation"
@@ -197,7 +197,7 @@ export default function CrmShell({ route, navigate, user, onLogout, onNewBooking
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-crm-bg">
+      <div className="flex min-w-0 flex-1 flex-col bg-crm-bg lg:pl-[236px]">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-crm-line bg-crm-surface/95 px-4 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button

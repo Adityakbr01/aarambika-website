@@ -278,6 +278,7 @@ export default function CrmBookingDetail({
                 ['Venue areas', bookedHallNames.length ? bookedHallNames.join(' + ') : 'Not assigned'],
                 ['Event type', functionName],
                 ['Event dates', formatDateRange(booking.booking_from_date, booking.booking_to_date)],
+                ...(booking.booking_no_of_people ? [['Guests', booking.booking_no_of_people]] : []),
                 ['Amount', formatMoney(booking.booking_amount)],
                 ['Mobile', booking.booking_mobile_no || '—'],
                 ...(booking.booking_email_id ? [['Email', booking.booking_email_id]] : []),

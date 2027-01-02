@@ -195,6 +195,7 @@ export default function CrmEnquiries({
       toDate: info.endDate && /^\d{4}-\d{2}-\d{2}$/.test(info.endDate) ? info.endDate : undefined,
       functionId: matchedFn ? String(matchedFn.id) : '',
       hallIds: matchedHallIds,
+      noOfPeople: info.guests || '',
     });
   };
 

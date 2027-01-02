@@ -98,7 +98,10 @@ export default function CrmReports() {
       setRows(raw.map(normalizeBooking).filter((item): item is Booking => item !== null));
       setApplied(params);
     } catch (err) {
-      if (err instanceof ApiError && [404, 405, 501].includes(err.status || 0)) {
+      if (
+        err instanceof ApiError
+        && ([404, 405, 501].includes(err.status || 0) || (err.status === 500 && /SQLSTATE|Column not found/i.test(err.message)))
+      ) {
         try {
           const all = await getAllBookings(true);
           setRows(all.filter(booking => {
