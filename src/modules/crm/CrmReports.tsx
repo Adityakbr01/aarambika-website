@@ -536,7 +536,7 @@ export default function CrmReports() {
                       const names = hallNames(booking.booking_hall_ids);
                       return (
                         <tr key={booking.id}>
-                          <td>
+                          <td data-label="Guest">
                             <div className={styles.personCell}>
                               <span className={styles.personAvatar} aria-hidden="true">{initials(booking.booking_full_name)}</span>
                               <span>
@@ -545,7 +545,7 @@ export default function CrmReports() {
                               </span>
                             </div>
                           </td>
-                          <td>
+                          <td data-label="Function">
                             <span className={styles.cellStrong}>{functionName(booking.booking_function_id)}</span>
                             {booking.times.length > 0 && (
                               <small className={styles.cellSub}>
@@ -553,8 +553,8 @@ export default function CrmReports() {
                               </small>
                             )}
                           </td>
-                          <td>{formatDateRange(booking.booking_from_date, booking.booking_to_date)}</td>
-                          <td>
+                          <td data-label="Event dates">{formatDateRange(booking.booking_from_date, booking.booking_to_date)}</td>
+                          <td data-label="Halls">
                             {names.length ? (
                               <div className={styles.hallChips}>
                                 {names.map(name => <span key={name} className={styles.hallChip}>{name}</span>)}
@@ -563,8 +563,8 @@ export default function CrmReports() {
                               <span className={styles.mutedText}>Not assigned</span>
                             )}
                           </td>
-                          <td className={styles.cellAmount}>{formatMoney(booking.booking_amount)}</td>
-                          <td><Badge tone={bookingStatusTone(booking.booking_status)}>{canonicalBookingStatus(booking.booking_status)}</Badge></td>
+                          <td data-label="Amount" className={styles.cellAmount}>{formatMoney(booking.booking_amount)}</td>
+                          <td data-label="Status"><Badge tone={bookingStatusTone(booking.booking_status)}>{canonicalBookingStatus(booking.booking_status)}</Badge></td>
                         </tr>
                       );
                     })}

@@ -4,6 +4,9 @@ export const CRM_ROUTES = [
   '/crm/bookings',
   '/crm/events-areas',
   '/crm/enquiries',
+  '/crm/blogs',
+  '/crm/faqs',
+  '/crm/testimonials',
   '/crm/reports',
   '/crm/settings',
 ] as const;
@@ -24,6 +27,9 @@ const ROUTE_LABELS: Record<CrmStaticRoute, string> = {
   '/crm/bookings': 'Bookings',
   '/crm/events-areas': 'Events & areas',
   '/crm/enquiries': 'Enquiries',
+  '/crm/blogs': 'Blogs',
+  '/crm/faqs': 'FAQs',
+  '/crm/testimonials': 'Testimonials',
   '/crm/reports': 'Reports',
   '/crm/settings': 'Settings',
 };

@@ -33,6 +33,9 @@ import CrmBookings, { BookingFormModal, type BookingPrefill } from './CrmBooking
 import CrmBookingDetail from './CrmBookingDetail';
 import CrmCatalog from './CrmCatalog';
 import CrmEnquiries from './CrmEnquiries';
+import CrmBlogs from './CrmBlogs';
+import CrmFaqs from './CrmFaqs';
+import CrmTestimonials from './CrmTestimonials';
 import CrmReports from './CrmReports';
 import CrmSettings from './CrmSettings';
 
@@ -204,6 +207,15 @@ function CrmWorkspace() {
             onConvertToBooking={prefill => openNewBooking(prefill)}
           />
         );
+        break;
+      case '/crm/blogs':
+        content = <CrmBlogs />;
+        break;
+      case '/crm/faqs':
+        content = <CrmFaqs />;
+        break;
+      case '/crm/testimonials':
+        content = <CrmTestimonials />;
         break;
       case '/crm/reports':
         content = <CrmReports />;

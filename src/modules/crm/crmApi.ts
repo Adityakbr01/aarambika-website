@@ -927,6 +927,608 @@ export async function getEnquiryReport(params: {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Categories & CMS page lists (VV Studio CRM API)                             */
+/* -------------------------------------------------------------------------- */
+
+export type CategoryItem = {
+  id: number;
+  name: string;
+  status: string;
+};
+
+export async function getCategories(): Promise<CategoryItem[]> {
+  try {
+    const res = await crmRequest<unknown>('/category?per_page=100');
+    const raw = extractList<Record<string, unknown>>(res, ['categories', 'category']);
+    return raw.map(r => ({
+      id: Number(r.id) || 0,
+      name: String(r.category_name ?? r.categories ?? r.name ?? '').trim(),
+      status: String(r.category_status ?? r.categories_status ?? r.status ?? 'Active').trim(),
+    })).filter(c => c.id > 0 && c.name);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    return [];
+  }
+}
+
+export async function getActiveCategories(): Promise<CategoryItem[]> {
+  try {
+    const res = await crmRequest<unknown>('/activeCategorys');
+    const raw = extractList<Record<string, unknown>>(res, ['categories', 'category']);
+    return raw.map(r => ({
+      id: Number(r.id) || 0,
+      name: String(r.category_name ?? r.categories ?? r.name ?? '').trim(),
+      status: 'Active',
+    })).filter(c => c.id > 0 && c.name);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    return [];
+  }
+}
+
+export async function createCategory(name: string): Promise<unknown> {
+  const form = new FormData();
+  form.append('category_name', name.trim());
+  try {
+    return await crmRequest('/category', { method: 'POST', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/category', { method: 'POST', body: { category_name: name.trim() } });
+  }
+}
+
+export type PageOption = { url: string; name: string };
+
+function normalizePageOptions(res: unknown, prefix: 'one' | 'two'): PageOption[] {
+  const keys = prefix === 'one' ? ['pages', 'page_one'] : ['pages', 'page_two'];
+  const raw = extractList<Record<string, unknown>>(res, keys);
+  const urlKey = `page_${prefix}_url`;
+  const nameKey = `page_${prefix}_name`;
+  return raw
+    .map(p => {
+      const url = String(p[urlKey] ?? p.page_url ?? p.url ?? p.slug ?? p.page ?? '').trim();
+      const name = String(p[nameKey] ?? p.page_name ?? p.name ?? p.title ?? url).trim();
+      return { url, name: name || url };
+    })
+    .filter(p => p.url.length > 0);
+}
+
+export async function getPageOneList(): Promise<PageOption[]> {
+  try {
+    const res = await crmRequest<unknown>('/pageOne');
+    return normalizePageOptions(res, 'one');
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    return [];
+  }
+}
+
+export async function getPageTwoList(): Promise<PageOption[]> {
+  try {
+    const res = await crmRequest<unknown>('/pageTwo');
+    return normalizePageOptions(res, 'two');
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    return [];
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Blogs (VV Studio CRM API)                                                   */
+/* -------------------------------------------------------------------------- */
+
+export type BlogRecord = {
+  id: number;
+  blog_title: string;
+  blog_slug: string;
+  blog_short_description: string;
+  blog_description: string;
+  blog_categories_ids: string;
+  blog_banner_image: string;
+  blog_banner_image_alt: string;
+  blog_meta_keywords: string;
+  blog_status: string;
+  blog_index: '1' | '0';
+  blog_front: '1' | '0';
+  blog_featured: '1' | '0';
+  created_at: string;
+};
+
+export type BlogPayload = {
+  blog_title: string;
+  blog_slug: string;
+  blog_short_description: string;
+  blog_description: string;
+  blog_categories_ids: string;
+  blog_banner_image?: File | null;
+  blog_banner_image_alt: string;
+  blog_meta_keywords: string;
+  blog_status: string;
+  blog_index: '1' | '0';
+  blog_front: '1' | '0';
+  blog_featured: '1' | '0';
+};
+
+function flagStr(value: unknown, defaultVal: '1' | '0' = '0'): '1' | '0' {
+  if (value === undefined || value === null || value === '') return defaultVal;
+  const text = String(value).trim().toLowerCase();
+  if (value === true || text === '1' || text === 'true' || text === 'yes' || text === 'active') return '1';
+  return '0';
+}
+
+export function normalizeBlog(value: unknown): BlogRecord | null {
+  const r = asRecord(value);
+  if (!r) return null;
+  const id = Number(r.id);
+  const s = (...keys: string[]) => {
+    for (const k of keys) {
+      const v = r[k];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+      if (typeof v === 'number') return String(v);
+    }
+    return '';
+  };
+  return {
+    id: Number.isFinite(id) ? id : 0,
+    blog_title: s('blog_title', 'title', 'name', 'blog_meta_title') || 'Untitled',
+    blog_slug: s('blog_slug', 'slug', 'url_slug'),
+    blog_short_description: s('blog_short_description', 'short_description', 'excerpt', 'blog_meta_description'),
+    blog_description: String(r.blog_description ?? r.description ?? r.content ?? r.body ?? ''),
+    blog_categories_ids: s('blog_categories_ids', 'category_id', 'categories_id', 'categories_ids'),
+    blog_banner_image: s('blog_banner_image', 'banner_image', 'image', 'blog_image', 'banner'),
+    blog_banner_image_alt: s('blog_banner_image_alt', 'banner_image_alt', 'alt_text', 'alt'),
+    blog_meta_keywords: s('blog_meta_keywords', 'meta_keywords', 'keywords'),
+    blog_status: s('blog_status', 'status') || 'Active',
+    blog_index: flagStr(r.blog_index ?? r.index, '1'),
+    blog_front: flagStr(r.blog_front ?? r.front, '0'),
+    blog_featured: flagStr(r.blog_featured ?? r.featured, '0'),
+    created_at: s('blog_created_date', 'created_at', 'date'),
+  };
+}
+
+function buildBlogFormData(data: BlogPayload, isUpdate: boolean): FormData {
+  const form = new FormData();
+  const title = data.blog_title.trim();
+  const slug = data.blog_slug.trim();
+  const shortDesc = data.blog_short_description.trim();
+
+  form.append('blog_title', title);
+  form.append('title', title);
+  form.append('blog_meta_title', title);
+  form.append('blog_slug', slug);
+  form.append('slug', slug);
+  form.append('url_slug', slug);
+  form.append('blog_short_description', shortDesc);
+  form.append('short_description', shortDesc);
+  form.append('blog_meta_description', shortDesc);
+  form.append('blog_description', data.blog_description);
+  form.append('description', data.blog_description);
+  form.append('content', data.blog_description);
+
+  if (data.blog_categories_ids.trim()) {
+    const catId = data.blog_categories_ids.trim();
+    form.append('blog_categories_ids', catId);
+    form.append('category_id', catId);
+    form.append('categories_id', catId);
+  }
+  form.append('blog_banner_image_alt', data.blog_banner_image_alt.trim());
+  form.append('banner_image_alt', data.blog_banner_image_alt.trim());
+  form.append('alt_text', data.blog_banner_image_alt.trim());
+  form.append('blog_meta_keywords', data.blog_meta_keywords.trim());
+  form.append('meta_keywords', data.blog_meta_keywords.trim());
+  form.append('blog_status', data.blog_status);
+  form.append('status', data.blog_status);
+  form.append('blog_index', data.blog_index);
+  form.append('index', data.blog_index);
+  form.append('blog_front', data.blog_front);
+  form.append('front', data.blog_front);
+  form.append('is_home', data.blog_front);
+  form.append('blog_featured', data.blog_featured);
+  form.append('featured', data.blog_featured);
+  form.append('is_featured', data.blog_featured);
+
+  if (data.blog_banner_image) {
+    const file = data.blog_banner_image;
+    form.append('blog_banner_image', file, file.name);
+    form.append('banner_image', file, file.name);
+    form.append('image', file, file.name);
+    form.append('blog_image', file, file.name);
+    form.append('file', file, file.name);
+  }
+  if (isUpdate) form.append('_method', 'PUT');
+  return form;
+}
+
+export async function getBlogsPage(params: {
+  page?: number;
+  search?: string;
+  status?: string;
+  perPage?: number;
+} = {}): Promise<{ items: BlogRecord[]; pagination: PaginationMeta }> {
+  const { page = 1, search = '', status = '', perPage = 10 } = params;
+  const query = queryString({
+    page,
+    per_page: perPage,
+    search: search.trim() || undefined,
+    q: search.trim() || undefined,
+    status: status || undefined,
+    blog_status: status || undefined,
+  });
+  const res = await crmRequest<unknown>('/blog' + query);
+  captureImageUrls(res);
+  const raw = extractList<unknown>(res, ['blogs', 'blog']);
+  const items = raw.map(normalizeBlog).filter((b): b is BlogRecord => b !== null);
+  return { items, pagination: extractPagination(res, items.length) };
+}
+
+export async function getBlog(id: number | string): Promise<BlogRecord> {
+  try {
+    const res = await crmRequest<unknown>('/blog/' + id);
+    captureImageUrls(res);
+    const record = extractRecord<Record<string, unknown>>(res, ['blog', 'blogs']);
+    const blog = normalizeBlog(record);
+    if (blog) return blog;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) throw error;
+    const list = await getBlogsPage({ page: 1, perPage: 100 });
+    const found = list.items.find(b => String(b.id) === String(id));
+    if (found) return found;
+    throw error;
+  }
+  throw new ApiError('That blog article could not be found.', 404);
+}
+
+export async function createBlog(payload: BlogPayload): Promise<unknown> {
+  return crmRequest('/blog', { method: 'POST', body: buildBlogFormData(payload, false) });
+}
+
+export async function updateBlog(id: number | string, payload: BlogPayload): Promise<unknown> {
+  const form = buildBlogFormData(payload, true);
+  try {
+    return await crmRequest('/blog/' + id, { method: 'POST', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error) && !(error instanceof ApiError && error.status === 404)) throw error;
+    try {
+      return await crmRequest('/blogs/' + id, { method: 'POST', body: form });
+    } catch {
+      return crmRequest('/blog/' + id, { method: 'PUT', body: buildBlogFormData(payload, false) });
+    }
+  }
+}
+
+export async function updateBlogStatus(id: number | string, status: string): Promise<unknown> {
+  const form = new FormData();
+  form.append('blog_status', status.trim());
+  try {
+    return await crmRequest('/blogs/' + id + '/status', { method: 'PATCH', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/blogs/' + id + '/status', { method: 'PATCH', body: { blog_status: status.trim() } });
+  }
+}
+
+export async function deleteBlog(id: number | string): Promise<unknown> {
+  return crmRequest('/blog/' + id, { method: 'DELETE' });
+}
+
+/* -------------------------------------------------------------------------- */
+/* FAQs (VV Studio CRM API)                                                    */
+/* -------------------------------------------------------------------------- */
+
+export type FaqSubRecord = {
+  id?: number;
+  faq_sort: number;
+  faq_for: string;
+  faq_heading: string;
+  faq_que: string;
+  faq_ans: string;
+  faq_status: 'Active' | 'Inactive';
+};
+
+export type FaqGroupRecord = {
+  id: number;
+  faq_for: string;
+  faq_status: string;
+  subs: FaqSubRecord[];
+};
+
+export type FaqPayload = {
+  faq_for: string;
+  faq_status?: string;
+  subs: FaqSubRecord[];
+};
+
+function extractFaqSubs(record: Record<string, unknown>, parentFaqFor: string): FaqSubRecord[] {
+  const raw = record.subs ?? record.sub ?? record.faq_subs ?? record.faq_sub ?? record.faqsubs
+    ?? record.sub_faqs ?? record.sub_faq ?? record.questions ?? record.faq_questions ?? record.items;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item, idx) => {
+    const s = asRecord(item) || {};
+    const statusRaw = String(s.faq_status ?? s.status ?? 'Active').toLowerCase();
+    const isInactive = s.faq_status === 0 || s.faq_status === '0' || statusRaw === 'inactive';
+    const id = Number(s.id);
+    return {
+      ...(Number.isFinite(id) && id > 0 ? { id } : {}),
+      faq_sort: Number(s.faq_sort ?? idx + 1) || idx + 1,
+      faq_for: String(s.faq_for ?? parentFaqFor).trim(),
+      faq_heading: String(s.faq_heading ?? '').trim(),
+      faq_que: String(s.faq_que ?? s.question ?? '').trim(),
+      faq_ans: String(s.faq_ans ?? s.answer ?? '').trim(),
+      faq_status: isInactive ? 'Inactive' : 'Active',
+    };
+  });
+}
+
+export function normalizeFaqGroup(value: unknown): FaqGroupRecord | null {
+  const r = asRecord(value);
+  if (!r) return null;
+  const id = Number(r.id);
+  const faqFor = String(r.faq_for ?? r.category ?? r.title ?? '').trim();
+  return {
+    id: Number.isFinite(id) ? id : 0,
+    faq_for: faqFor,
+    faq_status: String(r.faq_status ?? r.status ?? 'Active').trim() || 'Active',
+    subs: extractFaqSubs(r, faqFor),
+  };
+}
+
+function buildFaqJson(payload: FaqPayload, includeStatus: boolean): Record<string, unknown> {
+  return {
+    faq_for: payload.faq_for.trim(),
+    ...(includeStatus ? { faq_status: (payload.faq_status || 'Active').trim() } : {}),
+    subs: payload.subs.map((sub, idx) => ({
+      ...(sub.id ? { id: Number(sub.id) || sub.id } : {}),
+      faq_sort: Number(sub.faq_sort ?? idx + 1) || idx + 1,
+      faq_for: (sub.faq_for || payload.faq_for).trim(),
+      faq_heading: sub.faq_heading.trim(),
+      faq_que: sub.faq_que.trim(),
+      faq_ans: sub.faq_ans.trim(),
+      faq_status: sub.faq_status === 'Inactive' ? 0 : 1,
+    })),
+  };
+}
+
+export async function getFaqsPage(params: {
+  page?: number;
+  search?: string;
+  status?: string;
+  perPage?: number;
+} = {}): Promise<{ items: FaqGroupRecord[]; pagination: PaginationMeta }> {
+  const { page = 1, search = '', status = '', perPage = 10 } = params;
+  const query = queryString({
+    page,
+    per_page: perPage,
+    search: search.trim() || undefined,
+    q: search.trim() || undefined,
+    status: status || undefined,
+  });
+  const res = await crmRequest<unknown>('/faq' + query);
+  const raw = extractList<unknown>(res, ['faqs', 'faq']);
+  const baseList = raw.map(normalizeFaqGroup).filter((g): g is FaqGroupRecord => g !== null);
+
+  // Match vv-studio-crm FaqPage.jsx: enrich missing subs via GET /faq/{id}
+  const items = await Promise.all(baseList.map(async group => {
+    if (group.subs.length > 0 || !group.id) return group;
+    try {
+      return await getFaq(group.id);
+    } catch {
+      return group;
+    }
+  }));
+  return { items, pagination: extractPagination(res, items.length) };
+}
+
+export async function getFaq(id: number | string): Promise<FaqGroupRecord> {
+  const res = await crmRequest<unknown>('/faq/' + id);
+  const record = extractRecord<Record<string, unknown>>(res, ['faq', 'faqs']);
+  const group = normalizeFaqGroup(record);
+  if (!group) throw new ApiError('That FAQ group could not be found.', 404);
+  return group;
+}
+
+export async function createFaq(payload: FaqPayload): Promise<unknown> {
+  return crmRequest('/faq', { method: 'POST', body: buildFaqJson(payload, false) });
+}
+
+export async function updateFaq(id: number | string, payload: FaqPayload): Promise<unknown> {
+  const body = buildFaqJson(payload, true);
+  try {
+    return await crmRequest('/faq/' + id, { method: 'PUT', body });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/faq/' + id, { method: 'POST', body: { ...body, _method: 'PUT' } });
+  }
+}
+
+export async function updateFaqStatus(id: number | string, status: string): Promise<unknown> {
+  const form = new FormData();
+  form.append('faq_status', status.trim());
+  try {
+    return await crmRequest('/faqs/' + id + '/status', { method: 'PATCH', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/faqs/' + id + '/status', { method: 'PATCH', body: { faq_status: status.trim() } });
+  }
+}
+
+export async function deleteFaqSub(subId: number | string): Promise<unknown> {
+  return crmRequest('/faq-sub/' + subId, { method: 'DELETE' });
+}
+
+export async function deleteFaq(id: number | string): Promise<unknown> {
+  try {
+    return await crmRequest('/faq/' + id, { method: 'DELETE' });
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 500 || /destroy|undefined method/i.test(error.message))) {
+      await updateFaqStatus(id, 'Inactive');
+      return { success: true, message: 'FAQ group deactivated successfully.' };
+    }
+    throw error;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Testimonials (VV Studio CRM API)                                            */
+/* -------------------------------------------------------------------------- */
+
+export type TestimonialRecord = {
+  id: number;
+  testimonial_for: string;
+  testimonial_client_name: string;
+  testimonial_description: string;
+  testimonial_rating: number;
+  testimonial_status: string;
+  created_at: string;
+};
+
+export type TestimonialPayload = {
+  testimonial_for: string;
+  testimonial_client_name: string;
+  testimonial_description: string;
+  testimonial_rating: string;
+  testimonial_status?: string;
+};
+
+function sqlNow(): string {
+  return new Date().toISOString().slice(0, 19).replace('T', ' ');
+}
+
+export function normalizeTestimonial(value: unknown): TestimonialRecord | null {
+  const r = asRecord(value);
+  if (!r) return null;
+  const id = Number(r.id);
+  const s = (...keys: string[]) => {
+    for (const k of keys) {
+      const v = r[k];
+      if (typeof v === 'string' && v.trim()) return v.trim();
+      if (typeof v === 'number') return String(v);
+    }
+    return '';
+  };
+  const rating = Number(r.testimonial_rating ?? r.rating ?? 5);
+  return {
+    id: Number.isFinite(id) ? id : 0,
+    testimonial_for: s('testimonial_for', 'category'),
+    testimonial_client_name: s('testimonial_client_name', 'client_name', 'name') || 'Guest',
+    testimonial_description: s('testimonial_description', 'description', 'comment'),
+    testimonial_rating: Number.isFinite(rating) ? Math.min(5, Math.max(1, Math.round(rating))) : 5,
+    testimonial_status: s('testimonial_status', 'status') || 'Active',
+    created_at: s('testimonial_created_date', 'created_at', 'date'),
+  };
+}
+
+export async function getTestimonialsPage(params: {
+  page?: number;
+  search?: string;
+  status?: string;
+  perPage?: number;
+} = {}): Promise<{ items: TestimonialRecord[]; pagination: PaginationMeta }> {
+  const { page = 1, search = '', status = '', perPage = 10 } = params;
+  const query = queryString({
+    page,
+    per_page: perPage,
+    search: search.trim() || undefined,
+    q: search.trim() || undefined,
+    status: status || undefined,
+  });
+  const res = await crmRequest<unknown>('/testimonial' + query);
+  const raw = extractList<unknown>(res, ['testimonials', 'testimonial']);
+  const items = raw.map(normalizeTestimonial).filter((t): t is TestimonialRecord => t !== null);
+  return { items, pagination: extractPagination(res, items.length) };
+}
+
+export async function getTestimonial(id: number | string): Promise<TestimonialRecord> {
+  const res = await crmRequest<unknown>('/testimonial/' + id);
+  const record = extractRecord<Record<string, unknown>>(res, ['testimonial', 'testimonials']);
+  const item = normalizeTestimonial(record);
+  if (!item) throw new ApiError('That testimonial could not be found.', 404);
+  return item;
+}
+
+export async function createTestimonial(payload: TestimonialPayload): Promise<unknown> {
+  const form = new FormData();
+  form.append('testimonial_for', payload.testimonial_for.trim());
+  form.append('testimonial_client_name', payload.testimonial_client_name.trim());
+  form.append('testimonial_description', payload.testimonial_description.trim());
+  form.append('testimonial_rating', String(payload.testimonial_rating || '5').trim());
+  try {
+    return await crmRequest('/testimonial', { method: 'POST', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/testimonial', {
+      method: 'POST',
+      body: {
+        testimonial_for: payload.testimonial_for.trim(),
+        testimonial_client_name: payload.testimonial_client_name.trim(),
+        testimonial_description: payload.testimonial_description.trim(),
+        testimonial_rating: String(payload.testimonial_rating || '5').trim(),
+      },
+    });
+  }
+}
+
+export async function updateTestimonial(id: number | string, payload: TestimonialPayload): Promise<unknown> {
+  const now = sqlNow();
+  const statusVal = (payload.testimonial_status || 'Active').trim();
+  const form = new FormData();
+  form.append('testimonial_for', payload.testimonial_for.trim());
+  form.append('testimonial_client_name', payload.testimonial_client_name.trim());
+  form.append('testimonial_description', payload.testimonial_description.trim());
+  form.append('testimonial_rating', String(payload.testimonial_rating || '5').trim());
+  form.append('testimonial_status', statusVal);
+  form.append('testimonial_updated_date', now);
+  form.append('updated_at', now);
+  form.append('_method', 'PUT');
+  try {
+    return await crmRequest('/testimonial/' + id, { method: 'POST', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/testimonial/' + id, {
+      method: 'PUT',
+      body: {
+        testimonial_for: payload.testimonial_for.trim(),
+        testimonial_client_name: payload.testimonial_client_name.trim(),
+        testimonial_description: payload.testimonial_description.trim(),
+        testimonial_rating: String(payload.testimonial_rating || '5').trim(),
+        testimonial_status: statusVal,
+        testimonial_updated_date: now,
+        updated_at: now,
+      },
+    });
+  }
+}
+
+export async function updateTestimonialStatus(id: number | string, status: string): Promise<unknown> {
+  const statusVal = status.trim();
+  const now = sqlNow();
+  const form = new FormData();
+  form.append('testimonial_status', statusVal);
+  form.append('testimonial_updated_date', now);
+  form.append('updated_at', now);
+  try {
+    return await crmRequest('/testimonials/' + id + '/status', { method: 'PATCH', body: form });
+  } catch (error) {
+    if (!isCompatibilityError(error)) throw error;
+    return crmRequest('/testimonials/' + id + '/status', {
+      method: 'PATCH',
+      body: { testimonial_status: statusVal, testimonial_updated_date: now, updated_at: now },
+    });
+  }
+}
+
+export async function deleteTestimonial(id: number | string): Promise<unknown> {
+  try {
+    return await crmRequest('/testimonial/' + id, { method: 'DELETE' });
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 500 || /destroy|undefined method/i.test(error.message))) {
+      await updateTestimonialStatus(id, 'Inactive');
+      return { success: true, message: 'Testimonial deactivated successfully.' };
+    }
+    throw error;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Dashboard helper                                                            */
 /* -------------------------------------------------------------------------- */
 

@@ -5,6 +5,8 @@ import {
   BarChart3,
   Bookmark,
   CalendarDays,
+  FileText,
+  HelpCircle,
   Home,
   Layers,
   Loader2,
@@ -12,6 +14,7 @@ import {
   Menu,
   MessageSquare,
   Plus,
+  Quote,
   Settings,
   X,
 } from 'lucide-react';
@@ -27,14 +30,32 @@ import { formatLongDate, initials, todayISO } from './crmUtils';
 import { AarambikaMonogram } from './crmUi';
 import styles from './Crm.module.css';
 
-const NAV_ITEMS: Array<{ to: CrmStaticRoute; label: string; icon: typeof Home }> = [
-  { to: '/crm', label: 'Overview', icon: Home },
-  { to: '/crm/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/crm/bookings', label: 'Bookings', icon: Bookmark },
-  { to: '/crm/events-areas', label: 'Events & areas', icon: Layers },
-  { to: '/crm/enquiries', label: 'Enquiries', icon: MessageSquare },
-  { to: '/crm/reports', label: 'Reports', icon: BarChart3 },
-  { to: '/crm/settings', label: 'Settings', icon: Settings },
+const NAV_GROUPS: Array<{ label: string; items: Array<{ to: CrmStaticRoute; label: string; icon: typeof Home }> }> = [
+  {
+    label: 'Venue',
+    items: [
+      { to: '/crm', label: 'Overview', icon: Home },
+      { to: '/crm/calendar', label: 'Calendar', icon: CalendarDays },
+      { to: '/crm/bookings', label: 'Bookings', icon: Bookmark },
+      { to: '/crm/events-areas', label: 'Events & areas', icon: Layers },
+      { to: '/crm/enquiries', label: 'Enquiries', icon: MessageSquare },
+    ],
+  },
+  {
+    label: 'Content',
+    items: [
+      { to: '/crm/blogs', label: 'Blogs', icon: FileText },
+      { to: '/crm/faqs', label: 'FAQs', icon: HelpCircle },
+      { to: '/crm/testimonials', label: 'Testimonials', icon: Quote },
+    ],
+  },
+  {
+    label: 'Admin',
+    items: [
+      { to: '/crm/reports', label: 'Reports', icon: BarChart3 },
+      { to: '/crm/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
 
 type CrmShellProps = {
@@ -112,25 +133,29 @@ export default function CrmShell({ route, navigate, user, onLogout, onNewBooking
         </div>
 
         <nav className={styles.nav} aria-label="Primary CRM sections">
-          <p className={styles.navGroupLabel}>Menu</p>
-          <ul className={styles.navList}>
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => {
-              const active = route === to || (to === '/crm/bookings' && isBookingDetail);
-              return (
-                <li key={to}>
-                  <button
-                    type="button"
-                    className={clsx(styles.navItem, active && styles.navItemActive)}
-                    onClick={() => navigate(to)}
-                    aria-current={active ? 'page' : undefined}
-                  >
-                    <Icon size={17} strokeWidth={active ? 2 : 1.7} aria-hidden="true" />
-                    <span>{label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          {NAV_GROUPS.map(group => (
+            <div key={group.label} className={styles.navGroup}>
+              <p className={styles.navGroupLabel}>{group.label}</p>
+              <ul className={styles.navList}>
+                {group.items.map(({ to, label, icon: Icon }) => {
+                  const active = route === to || (to === '/crm/bookings' && isBookingDetail);
+                  return (
+                    <li key={to}>
+                      <button
+                        type="button"
+                        className={clsx(styles.navItem, active && styles.navItemActive)}
+                        onClick={() => navigate(to)}
+                        aria-current={active ? 'page' : undefined}
+                      >
+                        <Icon size={17} strokeWidth={active ? 2 : 1.7} aria-hidden="true" />
+                        <span>{label}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
         <div className={styles.sidebarArtBox} aria-hidden="true">
